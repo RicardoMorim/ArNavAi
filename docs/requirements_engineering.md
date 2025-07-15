@@ -71,6 +71,12 @@ The prototype will provide:
 - **FR-05.3**: The system **shall** work with Unity AR Foundation
 - **FR-05.4**: The system **shall** use Visual SLAM for tracking
 
+### 3.6 Multi-Level Navigation (FR-06)
+- **FR-06.1**: The system **shall** support navigation between different building levels
+- **FR-06.2**: The system **shall** provide instructions for level transitions (elevator/stairs)
+- **FR-06.3**: The system **shall** allow manual level confirmation
+- **FR-06.4**: The system **shall** display current level information
+
 ---
 
 ## 4. Non-Functional Requirements

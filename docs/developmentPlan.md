@@ -12,20 +12,22 @@ Building an AR Indoor Navigation prototype using Unity AR Foundation with QR cod
 **Monday-Tuesday**
 
 #### Task 1.1: Development Environment Setup
-- [ ] Verify Unity AR Foundation configuration
-- [ ] Test AR camera functionality on device
-- [ ] Ensure Android/iOS build capabilities work
-- [ ] Set up version control workflow
+- [✅] Verify Unity AR Foundation configuration
+- [✅] Test AR camera functionality on device
+- [✅] Ensure Android/iOS build capabilities work
+- [✅] Set up version control workflow
 
 #### Task 1.2: ZXing QR Library Integration
-- [ ] Import ZXing library into Unity project
-- [ ] Create basic QR code scanning test scene
-- [ ] Implement QR code detection callback system
-- [ ] Test QR scanning on target device
+- [✅] Import ZXing library into Unity project
+- [✅] Create basic QR code scanning test scene
+- [✅] Implement QR code detection callback system
+- [✅] Test QR scanning on target device
 
-#### Task 1.3: Enhanced Waypoint System
-- [ ] Create `Waypoint.cs` script
+#### Task 1.3: Enhanced Waypoint System 
+- [✅] Create `Waypoint.cs` script 
 - [ ] Add QR code association to waypoints
+- [ ] Add level/floor information to waypoints
+- [ ] Create special waypoint types (Elevator, Stairs, LevelTransition)
 - [ ] Create waypoint configuration UI in Inspector
 - [ ] Implement waypoint validation system
 
@@ -110,6 +112,7 @@ Building an AR Indoor Navigation prototype using Unity AR Foundation with QR cod
 
 #### Task 2.6: Navigation Instructions
 - [ ] Implement text-based turn instructions
+- [ ] Add level transition instructions ("Go to Level 2", "Take elevator to Floor 3")
 - [ ] Add distance-to-destination display
 - [ ] Create navigation progress indicator
 - [ ] Add error message system

@@ -19,6 +19,11 @@ public class MapData
 
 public class MapManager : MonoBehaviour
 {
+    [Header("Multi-Level Configuration")]
+    [SerializeField] private int currentLevel = 1;
+    [SerializeField] private List<int> availableLevels = new List<int> { 1, 2, 3 };
+
+
     [Header("Map Configuration")]
     [SerializeField] private MapData mapData;
     [SerializeField] private Transform waypointsParent;
@@ -54,9 +59,9 @@ public class MapManager : MonoBehaviour
         {
             AutoConnectNearbyWaypoints();
         }
-        
+
         InitializeMapData();
-        
+
         if (showDebugInfo)
         {
             Debug.Log($"Map loaded with {waypoints.Count} waypoints and {rooms.Count} rooms");
@@ -66,7 +71,7 @@ public class MapManager : MonoBehaviour
     void FindAllWaypoints()
     {
         waypoints.Clear();
-        
+
         // Find waypoints under the parent object
         if (waypointsParent != null)
         {
@@ -103,7 +108,7 @@ public class MapManager : MonoBehaviour
     {
         if (mapData == null)
             mapData = new MapData();
-        
+
         mapData.allWaypoints = waypoints;
         mapData.rooms = rooms;
     }
@@ -175,7 +180,7 @@ public class MapManager : MonoBehaviour
     public bool ValidateWaypointConnections()
     {
         bool isValid = true;
-        
+
         foreach (var waypoint in waypoints)
         {
             if (waypoint.ConnectedWaypoints.Count == 0)
@@ -184,7 +189,21 @@ public class MapManager : MonoBehaviour
                 isValid = false;
             }
         }
-        
+
         return isValid;
+    }
+
+    public List<Waypoint> GetWaypointsForLevel(int level)
+    {
+        return waypoints.FindAll(wp => wp.FloorLevel == level);
+    }
+
+    public List<Waypoint> GetLevelTransitions(int fromLevel, int toLevel)
+    {
+        return waypoints.FindAll(wp =>
+            wp.FloorLevel == fromLevel &&
+            wp.TargetLevel == toLevel &&
+            (wp.Type == WaypointType.Elevator || wp.Type == WaypointType.Stairs)
+        );
     }
 }

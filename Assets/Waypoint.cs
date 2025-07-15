@@ -3,13 +3,17 @@ using UnityEngine;
 
 public class Waypoint : MonoBehaviour
 {
+    [Header("Multi-Level Support")]
+    [SerializeField] private int floorLevel = 1;
+    [SerializeField] private int targetLevel = 1;
+
     [Header("Waypoint Configuration")]
     [SerializeField] private string waypointId;
     [SerializeField] private WaypointType type;
-    
+
     [Header("Connections")]
     [SerializeField] private List<Waypoint> connectedWaypoints = new List<Waypoint>();
-    
+
     [Header("Visual Debug")]
     [SerializeField] private bool showConnections = true;
     [SerializeField] private Color connectionColor = Color.green;
@@ -22,7 +26,10 @@ public class Waypoint : MonoBehaviour
         Corner,
         RoomDoor,
         Junction,
-        Exit
+        Exit,
+        Elevator,
+        Stairs,
+        LevelTransition
     }
 
     // Properties
@@ -79,7 +86,7 @@ public class Waypoint : MonoBehaviour
             // Draw waypoint
             Gizmos.color = waypointColor;
             Gizmos.DrawWireSphere(transform.position, waypointRadius);
-            
+
             // Draw connections
             Gizmos.color = connectionColor;
             foreach (var connected in connectedWaypoints)
