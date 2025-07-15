@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using WaypointNameSpace;
 
 [System.Serializable]
 public class Room
@@ -129,7 +130,7 @@ public class MapManager : MonoBehaviour
         return waypoints.Find(wp => wp.WaypointId == waypointId);
     }
 
-    public List<Waypoint> GetWaypointsByType(Waypoint.WaypointType type)
+    public List<Waypoint> GetWaypointsByType(WaypointType type)
     {
         return waypoints.FindAll(wp => wp.Type == type);
     }
@@ -195,14 +196,14 @@ public class MapManager : MonoBehaviour
 
     public List<Waypoint> GetWaypointsForLevel(int level)
     {
-        return waypoints.FindAll(wp => wp.FloorLevel == level);
+        return waypoints.FindAll(wp => wp.getFloorLevel() == level);
     }
 
     public List<Waypoint> GetLevelTransitions(int fromLevel, int toLevel)
     {
         return waypoints.FindAll(wp =>
-            wp.FloorLevel == fromLevel &&
-            wp.TargetLevel == toLevel &&
+            wp.getFloorLevel() == fromLevel &&
+            wp.getFloorLevel() == toLevel &&
             (wp.Type == WaypointType.Elevator || wp.Type == WaypointType.Stairs)
         );
     }
