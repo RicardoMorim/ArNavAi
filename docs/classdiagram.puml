@@ -1,0 +1,55 @@
+@startuml
+
+class MapManager {
+  - mapData : MapData
+  - waypoints : List<Waypoint>
+  + LoadMap() : void
+  + GetWaypoints() : List<Waypoint>
+  + GetRoomData(roomId : string) : Room
+}
+
+class PositioningSystem {
+  - gpsModule : GPSModule
+  - qrScanner : QRScanner
+  - imageRecognitionModule : ImageRecognizer
+  - currentPosition : Vector3
+  + GetCurrentPos() : Vector3
+  + CalibrateFromQR() : void
+  + EstimateFromImage() : Vector3
+  + IsTrackingReliable() : bool
+}
+
+class Pathfinder {
+  - graph : NavGraph
+  - currentPath : List<Waypoint>
+  + FindPath(start : Waypoint, end : Waypoint) : List<Waypoint>
+  + GetNextStep() : Waypoint
+}
+
+class ARNavigator {
+  - arrows : List<GameObject>
+  - currentTarget : Waypoint
+  + PlaceArrows(path : List<Waypoint>) : void
+  + UpdateARView() : void
+  + ResetArrows() : void
+}
+
+class UIManager {
+  + ShowDestinations() : void
+  + DisplayInstructions(text : string) : void
+  + RestartNav() : void
+}
+
+class AccessibilityManager {
+  + SpeakInstructions(text : string) : void
+  + ToggleAccessibilityMode() : void
+}
+
+MapManager --> Pathfinder : uses
+PositioningSystem --> MapManager : references waypoints
+ARNavigator --> Pathfinder : uses path
+UIManager --> ARNavigator : controls
+AccessibilityManager --> UIManager : integrates with
+PositioningSystem --> ARNavigator : updates position
+
+@enduml
