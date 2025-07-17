@@ -36,12 +36,49 @@ public class MapManager : MonoBehaviour
     [SerializeField] private bool autoConnectNearbyWaypoints = false;
     [SerializeField] private float autoConnectDistance = 3f;
 
+    [Header("Pathfinding")]
+    [SerializeField] private Pathfinder pathfinder;
+
+
     [Header("Debug")]
     [SerializeField] private bool showDebugInfo = true;
 
     void Start()
     {
         LoadMap();
+        InitializePathfinder();
+    }
+
+    void InitializePathfinder()
+    {
+        Debug.Log("=== InitializePathfinder Debug ===");
+        Debug.Log($"Waypoints count before pathfinder init: {waypoints.Count}");
+
+        // Try assigned pathfinder first
+        if (pathfinder == null)
+        {
+            Debug.Log("Pathfinder not assigned, searching for one...");
+            pathfinder = FindObjectOfType<Pathfinder>();
+            Debug.Log($"Found pathfinder: {pathfinder != null}");
+        }
+        else
+        {
+            Debug.Log("Pathfinder already assigned");
+        }
+
+        if (pathfinder != null)
+        {
+            Debug.Log($"Initializing pathfinder with {waypoints.Count} waypoints");
+            pathfinder.Initialize(waypoints);
+
+            // Verify initialization worked
+            Debug.Log($"After init - Graph nodes: {pathfinder.Graph?.nodes?.Count ?? -1}");
+            Debug.Log($"After init - Adjacency list: {pathfinder.Graph?.adjacencyList?.Count ?? -1}");
+        }
+        else
+        {
+            Debug.LogError("Pathfinder not found! Please add Pathfinder script to a GameObject in the scene.");
+        }
     }
 
     void Update()
@@ -203,8 +240,108 @@ public class MapManager : MonoBehaviour
     {
         return waypoints.FindAll(wp =>
             wp.getFloorLevel() == fromLevel &&
-            wp.getFloorLevel() == toLevel &&
+            wp.getTargetLevel() == toLevel &&
             (wp.Type == WaypointType.Elevator || wp.Type == WaypointType.Stairs)
         );
+    }
+
+
+    public List<Waypoint> FindPath(string startWaypointId, string endWaypointId)
+    {
+        var startWaypoint = GetWaypointById(startWaypointId);
+        var endWaypoint = GetWaypointById(endWaypointId);
+
+        if (startWaypoint == null || endWaypoint == null)
+        {
+            Debug.LogError($"Waypoint not found: Start='{startWaypointId}', End='{endWaypointId}'");
+            return new List<Waypoint>();
+        }
+
+        return pathfinder.FindPath(startWaypoint, endWaypoint);
+    }
+
+
+    [ContextMenu("Test Complete Navigation")]
+    public void TestCompleteNavigation()
+    {
+        // Force refresh first
+        LoadMap();
+
+        // Test if pathfinder is connected
+        if (pathfinder == null)
+        {
+            Debug.LogError("Pathfinder not connected to MapManager!");
+            return;
+        }
+
+        // Test pathfinding with actual waypoints
+        if (waypoints.Count >= 2)
+        {
+            var startWaypoint = waypoints[0];
+            var endWaypoint = waypoints[waypoints.Count - 1];
+
+            Debug.Log($"Testing navigation from {startWaypoint.WaypointId} to {endWaypoint.WaypointId}");
+            var path = pathfinder.FindPath(startWaypoint, endWaypoint);
+
+            if (path.Count > 0)
+            {
+                Debug.Log($"✅ Navigation test successful! Path length: {path.Count} waypoints");
+            }
+            else
+            {
+                Debug.Log("❌ Navigation test failed - no path found");
+            }
+        }
+        else
+        {
+            Debug.LogWarning($"Need at least 2 waypoints for testing. Found: {waypoints.Count}");
+        }
+    }
+
+    [ContextMenu("Debug Waypoint Connections")]
+    public void DebugWaypointConnections()
+    {
+        Debug.Log($"=== Waypoint Connection Debug ===");
+        Debug.Log($"Total waypoints: {waypoints.Count}");
+
+        foreach (var waypoint in waypoints)
+        {
+            Debug.Log($"Waypoint '{waypoint.WaypointId}' has {waypoint.ConnectedWaypoints.Count} connections:");
+            foreach (var connected in waypoint.ConnectedWaypoints)
+            {
+                if (connected != null)
+                    Debug.Log($"  → {connected.WaypointId}");
+            }
+        }
+
+        // Check if pathfinder graph is built
+        if (pathfinder?.Graph?.adjacencyList != null)
+        {
+            Debug.Log($"Pathfinder graph has {pathfinder.Graph.adjacencyList.Count} nodes");
+        }
+    }
+
+    [ContextMenu("Debug Pathfinder Connection")]
+    public void DebugPathfinderConnection()
+    {
+        Debug.Log($"=== Pathfinder Connection Debug ===");
+        Debug.Log($"Pathfinder assigned in inspector: {pathfinder != null}");
+
+        if (pathfinder == null)
+        {
+            var foundPathfinder = FindObjectOfType<Pathfinder>();
+            Debug.Log($"Pathfinder found in scene: {foundPathfinder != null}");
+
+            if (foundPathfinder != null)
+            {
+                Debug.Log($"Found pathfinder on GameObject: {foundPathfinder.gameObject.name}");
+                pathfinder = foundPathfinder; // Auto-assign it
+            }
+        }
+        else
+        {
+            Debug.Log($"Pathfinder is on GameObject: {pathfinder.gameObject.name}");
+            Debug.Log($"Pathfinder graph nodes: {pathfinder.Graph?.nodes?.Count ?? 0}");
+        }
     }
 }

@@ -56,6 +56,7 @@
     <Compile Include="Assets\Settings\Project Configuration\SceneTemplate_RotateCube.cs" />
     <Compile Include="Assets\Waypoint.cs" />
     <Compile Include="Assets\QRScanner.cs" />
+    <Compile Include="Assets\Pathfinder.cs" />
   </ItemGroup>
   <ItemGroup>
     <None Include="Assets\TextMesh Pro\Shaders\TMPro.cginc" />

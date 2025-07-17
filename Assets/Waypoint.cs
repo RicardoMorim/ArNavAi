@@ -118,5 +118,9 @@ namespace WaypointNameSpace
         {
             return floorLevel;
         }
+
+        public int getTargetLevel(){
+            return targetLevel;
+        } 
     }
 }
