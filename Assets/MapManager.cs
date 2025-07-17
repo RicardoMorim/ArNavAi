@@ -44,10 +44,17 @@ public class MapManager : MonoBehaviour
     [Header("Debug")]
     [SerializeField] private bool showDebugInfo = true;
 
+    [Header("UI Integration")]
+    [SerializeField] private NavigationUI navigationUI;
+
     void Start()
     {
         LoadMap();
         InitializePathfinder();
+
+        // Initialize UI if present
+        if (navigationUI == null)
+            navigationUI = FindObjectOfType<NavigationUI>();
     }
 
     void InitializePathfinder()
@@ -358,6 +365,19 @@ public class MapManager : MonoBehaviour
         {
             Debug.Log($"Pathfinder is on GameObject: {pathfinder.gameObject.name}");
             Debug.Log($"Pathfinder graph nodes: {pathfinder.Graph?.nodes?.Count ?? 0}");
+        }
+    }
+    
+    public void StartNavigationFromUI(string destinationId)
+    {
+        var destination = GetWaypointById(destinationId);
+        if (destination != null)
+        {
+            var arNavigator = FindObjectOfType<ARNavigator>();
+            if (arNavigator != null)
+            {
+                arNavigator.StartNavigation(destination);
+            }
         }
     }
 }
