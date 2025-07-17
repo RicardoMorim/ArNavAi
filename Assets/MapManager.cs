@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using WaypointNameSpace;
+using System.Linq;
 
 [System.Serializable]
 public class Room
@@ -108,17 +109,32 @@ public class MapManager : MonoBehaviour
 
     void FindAllWaypoints()
     {
+        // Only auto-find if the list is empty or auto-find is specifically enabled
+        if (!autoFindWaypoints && waypoints.Count > 0)
+        {
+            Debug.Log("Auto-find disabled and waypoints already assigned. Keeping existing waypoints.");
+            return;
+        }
+
         waypoints.Clear();
 
         // Find waypoints under the parent object
         if (waypointsParent != null)
         {
-            waypoints.AddRange(waypointsParent.GetComponentsInChildren<Waypoint>());
+            var foundWaypoints = waypointsParent.GetComponentsInChildren<Waypoint>();
+
+            // Sort by waypoint ID to maintain consistent order
+            var sortedWaypoints = foundWaypoints.OrderBy(wp => wp.WaypointId).ToList();
+            waypoints.AddRange(sortedWaypoints);
         }
         else
         {
             // Find all waypoints in the scene
-            waypoints.AddRange(FindObjectsOfType<Waypoint>());
+            var foundWaypoints = FindObjectsOfType<Waypoint>();
+
+            // Sort by waypoint ID to maintain consistent order
+            var sortedWaypoints = foundWaypoints.OrderBy(wp => wp.WaypointId).ToList();
+            waypoints.AddRange(sortedWaypoints);
         }
 
         Debug.Log($"Found {waypoints.Count} waypoints");

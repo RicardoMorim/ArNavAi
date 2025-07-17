@@ -25,6 +25,7 @@ namespace WaypointNameSpace
         [Header("Waypoint Configuration")]
         [SerializeField] private string waypointId;
         [SerializeField] private WaypointType type;
+        [SerializeField] private string description = ""; // Add this line
 
         [Header("Connections")]
         [SerializeField] private List<Waypoint> connectedWaypoints = new List<Waypoint>();
@@ -40,7 +41,7 @@ namespace WaypointNameSpace
         public WaypointType Type => type;
         public List<Waypoint> ConnectedWaypoints => connectedWaypoints;
         public Vector3 Position => transform.position;
-
+        public string Description => description;
         void Start()
         {
             // Auto-generate ID if not set
@@ -119,8 +120,9 @@ namespace WaypointNameSpace
             return floorLevel;
         }
 
-        public int getTargetLevel(){
+        public int getTargetLevel()
+        {
             return targetLevel;
-        } 
+        }
     }
 }
