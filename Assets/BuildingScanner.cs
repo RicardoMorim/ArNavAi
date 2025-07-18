@@ -74,7 +74,7 @@ public class BuildingScanner : MonoBehaviour
     private bool useCloudStorage = false;
 
     [SerializeField]
-    private string backendBaseUrl = "http://192.168.56.1:3000/"; // Set this in Inspector
+    private string backendBaseUrl = "https://your-backend-url"; // Set this in Inspector
 
     [SerializeField]
     private bool autoSaveEnabled = true;

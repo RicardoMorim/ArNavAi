@@ -2996,12 +2996,12 @@ MonoBehaviour:
   availableFloors: 010000000200000003000000
   autoDetectFloorChanges: 0
   floorHeight: 3
-  useCloudStorage: 0
-  backendBaseUrl: https://your-backend-url
+  useCloudStorage: 1
+  backendBaseUrl: http://192.168.56.1:3000/
   autoSaveEnabled: 1
   autoSaveInterval: 30
-  navigationUI: {fileID: 0}
-  floorControlUI: {fileID: 0}
+  navigationUI: {fileID: 1935049485}
+  floorControlUI: {fileID: 862350365}
 --- !u!4 &1257940521
 Transform:
   m_ObjectHideFlags: 0
