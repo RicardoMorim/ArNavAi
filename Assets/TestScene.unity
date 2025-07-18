@@ -2987,19 +2987,21 @@ MonoBehaviour:
   waypointPrefab: {fileID: 39895026605469205, guid: 35ab53e5837a7214e8ecb0d1af22a591,
     type: 3}
   minWaypointDistance: 2
-  scanningMode: 1
+  scanningMode: 0
   scannedPositions: []
-  autoScanMode: 1
+  autoScanMode: 0
   autoScanDistance: 3
   significantMovementThreshold: 0.5
   currentFloor: 1
   availableFloors: 010000000200000003000000
-  autoDetectFloorChanges: 1
+  autoDetectFloorChanges: 0
   floorHeight: 3
   useCloudStorage: 0
-  cloudStorageURL: 
+  backendBaseUrl: https://your-backend-url
   autoSaveEnabled: 1
   autoSaveInterval: 30
+  navigationUI: {fileID: 0}
+  floorControlUI: {fileID: 0}
 --- !u!4 &1257940521
 Transform:
   m_ObjectHideFlags: 0
@@ -4847,6 +4849,9 @@ MonoBehaviour:
   remainingWaypointsText: {fileID: 1645443878}
   arNavigator: {fileID: 49079980}
   mapManager: {fileID: 1571610313}
+  navigationPanel: {fileID: 0}
+  scanningPanel: {fileID: 0}
+  mainMenuPanel: {fileID: 0}
 --- !u!4 &1935049486
 Transform:
   m_ObjectHideFlags: 0

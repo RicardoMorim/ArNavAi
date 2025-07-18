@@ -1,28 +1,22 @@
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.Networking;
 using UnityEngine.XR.ARFoundation;
 using WaypointNameSpace;
 
 public class BuildingScanner : MonoBehaviour
 {
     [ContextMenu("Set Floor 1")]
-    public void SetFloor1()
-    {
-        currentFloor = 1;
-    }
+    public void SetFloor1() => currentFloor = 1;
 
     [ContextMenu("Set Floor 2")]
-    public void SetFloor2()
-    {
-        currentFloor = 2;
-    }
+    public void SetFloor2() => currentFloor = 2;
 
     [ContextMenu("Set Floor 3")]
-    public void SetFloor3()
-    {
-        currentFloor = 3;
-    }
+    public void SetFloor3() => currentFloor = 3;
 
     [Header("Scanning Configuration")]
     [SerializeField]
@@ -80,7 +74,7 @@ public class BuildingScanner : MonoBehaviour
     private bool useCloudStorage = false;
 
     [SerializeField]
-    private string cloudStorageURL = "";
+    private string backendBaseUrl = "http://192.168.56.1:3000/"; // Set this in Inspector
 
     [SerializeField]
     private bool autoSaveEnabled = true;
@@ -95,7 +89,8 @@ public class BuildingScanner : MonoBehaviour
     [SerializeField]
     private FloorControlUI floorControlUI;
 
-    private Dictionary<int, List<Vector3>> floorWaypoints = new Dictionary<int, List<Vector3>>();
+    private Dictionary<int, List<WaypointData>> floorWaypoints =
+        new Dictionary<int, List<WaypointData>>();
     private int waypointCounter = 0;
 
     void Update()
@@ -103,13 +98,9 @@ public class BuildingScanner : MonoBehaviour
         if (scanningMode)
         {
             if (autoScanMode)
-            {
                 AutoScanBasedOnMovement();
-            }
             else
-            {
                 ManualTapScanning();
-            }
         }
     }
 
@@ -125,11 +116,8 @@ public class BuildingScanner : MonoBehaviour
         scannedPositions.Clear();
         floorWaypoints.Clear();
         waypointCounter = 0;
-
-        // Hide UI during scanning
         if (navigationUI != null)
             navigationUI.EnterScanningMode();
-
         Debug.Log("Building scanning started - UI hidden");
     }
 
@@ -137,11 +125,8 @@ public class BuildingScanner : MonoBehaviour
     public void StopBuildingScanning()
     {
         scanningMode = false;
-
-        // Restore UI after scanning
         if (navigationUI != null)
             navigationUI.ExitScanningMode();
-
         Debug.Log($"Building scanning stopped - {scannedPositions.Count} waypoints created");
     }
 
@@ -169,9 +154,14 @@ public class BuildingScanner : MonoBehaviour
         // Check minimum distance from other waypoints on same floor
         if (floorWaypoints.ContainsKey(currentFloor))
         {
-            foreach (Vector3 existingPos in floorWaypoints[currentFloor])
+            foreach (var existingWp in floorWaypoints[currentFloor])
             {
-                if (Vector3.Distance(position, existingPos) < minWaypointDistance)
+                if (
+                    Vector3.Distance(
+                        position,
+                        new Vector3(existingWp.x, existingWp.y, existingWp.z)
+                    ) < minWaypointDistance
+                )
                 {
                     Debug.Log("Too close to existing waypoint on same floor");
                     return;
@@ -189,7 +179,6 @@ public class BuildingScanner : MonoBehaviour
         GameObject newWaypoint = Instantiate(waypointPrefab, position, Quaternion.identity);
         newWaypoint.name = $"Floor{currentFloor}_Waypoint_{waypointCounter}";
 
-        // Configure waypoint with floor information
         Waypoint waypointScript = newWaypoint.GetComponent<Waypoint>();
         if (waypointScript != null)
         {
@@ -200,9 +189,18 @@ public class BuildingScanner : MonoBehaviour
 
         // Store waypoint by floor
         if (!floorWaypoints.ContainsKey(currentFloor))
-            floorWaypoints[currentFloor] = new List<Vector3>();
+            floorWaypoints[currentFloor] = new List<WaypointData>();
 
-        floorWaypoints[currentFloor].Add(position);
+        var wpData = new WaypointData
+        {
+            id = waypointCounter,
+            x = position.x,
+            y = position.y,
+            z = position.z,
+            name = "", // Optionally set from UI
+            description = description,
+        };
+        floorWaypoints[currentFloor].Add(wpData);
         scannedPositions.Add(position);
         waypointCounter++;
 
@@ -212,16 +210,12 @@ public class BuildingScanner : MonoBehaviour
     void AutoScanBasedOnMovement()
     {
         Vector3 currentPos = arCamera.position;
-
-        // Check if we've moved significantly
         if (Vector3.Distance(currentPos, lastKnownPosition) > significantMovementThreshold)
         {
             lastKnownPosition = currentPos;
             timeAtPosition = 0f;
-
-            // Check if we should place a waypoint based on distance
             if (
-                scannedPositions.Count == 0
+                GetTotalWaypoints() == 0
                 || Vector3.Distance(currentPos, lastAutoScanPosition) > autoScanDistance
             )
             {
@@ -232,12 +226,10 @@ public class BuildingScanner : MonoBehaviour
         else
         {
             timeAtPosition += Time.deltaTime;
-
-            // If we've been stationary for 3 seconds, place a waypoint
             if (
                 timeAtPosition > 3f
                 && (
-                    scannedPositions.Count == 0
+                    GetTotalWaypoints() == 0
                     || Vector3.Distance(currentPos, lastAutoScanPosition) > minWaypointDistance
                 )
             )
@@ -261,194 +253,125 @@ public class BuildingScanner : MonoBehaviour
                     && EventSystem.current.IsPointerOverGameObject(touch.fingerId)
                 )
                     return; // Ignore UI touches
-
                 PlaceWaypointAtCurrentPosition("Manual");
             }
         }
     }
 
+    int GetTotalWaypoints()
+    {
+        int total = 0;
+        foreach (var floor in floorWaypoints.Values)
+            total += floor.Count;
+        return total;
+    }
+
+    // --- Backend Integration ---
+
     public void SaveBuildingData()
     {
-        BuildingData data = new BuildingData
-        {
-            buildingName = buildingName,
-            scanDate = System.DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss"),
-            totalWaypoints = scannedPositions.Count,
-            floorData = floorWaypoints, // This will use the setter to convert Dictionary to List
-        };
-
+        BuildingData data = BuildBuildingData();
         Debug.Log(
             $"Saving building data: {data.totalWaypoints} waypoints across {data.floors.Count} floors"
         );
-
-        // Debug what we're actually saving
-        foreach (var floor in data.floors)
-        {
-            Debug.Log($"Floor {floor.floorNumber}: {floor.waypoints.Count} waypoints");
-            foreach (var pos in floor.waypoints)
-            {
-                Debug.Log($"  Position: {pos}");
-            }
-        }
-
-        // Save to multiple locations for redundancy
-        SaveToLocalStorage(data);
-        SaveToPlayerPrefs(data);
-
-        if (useCloudStorage)
-        {
-            SaveToCloudStorage(data);
-        }
-    }
-
-    void SaveToLocalStorage(BuildingData data)
-    {
-        try
-        {
-            string fileName = $"{buildingName}_scan_{data.scanDate}.json";
-            string filePath = Path.Combine(Application.persistentDataPath, fileName);
-
-            string json = JsonUtility.ToJson(data, true);
-            File.WriteAllText(filePath, json);
-
-            Debug.Log($"✅ Building data saved to: {filePath}");
-
-            // Also save a "latest" version
-            string latestPath = Path.Combine(
-                Application.persistentDataPath,
-                $"{buildingName}_latest.json"
-            );
-            File.WriteAllText(latestPath, json);
-
-            Debug.Log($"✅ Latest building data saved to: {latestPath}");
-        }
-        catch (System.Exception e)
-        {
-            Debug.LogError($"Failed to save to local storage: {e.Message}");
-        }
-    }
-
-    void SaveToPlayerPrefs(BuildingData data)
-    {
-        try
-        {
-            string json = JsonUtility.ToJson(data);
-            PlayerPrefs.SetString($"BuildingData_{buildingName}", json);
-            PlayerPrefs.Save();
-
-            Debug.Log($"✅ Building data saved to PlayerPrefs");
-        }
-        catch (System.Exception e)
-        {
-            Debug.LogError($"Failed to save to PlayerPrefs: {e.Message}");
-        }
-    }
-
-    void SaveToCloudStorage(BuildingData data)
-    {
-        // Placeholder for future cloud storage implementation
-        Debug.Log("Cloud storage not implemented yet - data saved locally only");
-
-        // TODO: Implement cloud storage integration
-        // This could include:
-        // - Firebase Realtime Database
-        // - AWS S3
-        // - Custom web API
-        // - Google Drive API
+        StartCoroutine(UploadBuildingData(data));
     }
 
     public void LoadBuildingData()
     {
-        // Try to load the new format first
-        string latestPath = Path.Combine(
-            Application.persistentDataPath,
-            $"{buildingName}_latest.json"
-        );
-
-        if (File.Exists(latestPath))
-        {
-            LoadFromLocalStorage(latestPath);
-            return;
-        }
-
-        // Try loading from PlayerPrefs as fallback
-        LoadFromPlayerPrefs();
+        StartCoroutine(FetchBuildingData(buildingName));
     }
 
-    void LoadFromLocalStorage(string filePath)
+    BuildingData BuildBuildingData()
     {
-        try
+        var data = new BuildingData
         {
-            string json = File.ReadAllText(filePath);
-            Debug.Log($"Loading JSON: {json}");
+            buildingName = buildingName,
+            scanDate = System.DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss"),
+            totalWaypoints = GetTotalWaypoints(),
+            floors = new List<FloorData>(),
+        };
 
+        foreach (var kvp in floorWaypoints)
+        {
+            var floor = new FloorData
+            {
+                floorNumber = kvp.Key,
+                waypoints = new List<WaypointData>(kvp.Value),
+            };
+            data.floors.Add(floor);
+        }
+        return data;
+    }
+
+    IEnumerator UploadBuildingData(BuildingData data)
+    {
+        string url = $"{backendBaseUrl}/api/building/{data.buildingName}";
+        string json = JsonUtility.ToJson(data);
+        UnityWebRequest req = new UnityWebRequest(url, "POST");
+        byte[] bodyRaw = System.Text.Encoding.UTF8.GetBytes(json);
+        req.uploadHandler = new UploadHandlerRaw(bodyRaw);
+        req.downloadHandler = new DownloadHandlerBuffer();
+        req.SetRequestHeader("Content-Type", "application/json");
+        yield return req.SendWebRequest();
+
+        if (req.result == UnityWebRequest.Result.Success)
+            Debug.Log("✅ Building data uploaded to backend!");
+        else
+            Debug.LogError("Upload failed: " + req.error);
+    }
+
+    IEnumerator FetchBuildingData(string buildingName)
+    {
+        string url = $"{backendBaseUrl}/api/buildings/{buildingName}";
+        UnityWebRequest req = UnityWebRequest.Get(url);
+        yield return req.SendWebRequest();
+
+        if (req.result == UnityWebRequest.Result.Success)
+        {
+            string json = req.downloadHandler.text;
             BuildingData data = JsonUtility.FromJson<BuildingData>(json);
-
-            Debug.Log($"Loaded data: {data.totalWaypoints} waypoints, {data.floors.Count} floors");
-
             ApplyBuildingData(data);
-            Debug.Log($"✅ Building data loaded from: {filePath}");
+            Debug.Log("✅ Building data loaded from backend.");
         }
-        catch (System.Exception e)
+        else
         {
-            Debug.LogError($"Failed to load from local storage: {e.Message}");
-        }
-    }
-
-    void LoadFromPlayerPrefs()
-    {
-        try
-        {
-            string json = PlayerPrefs.GetString($"BuildingData_{buildingName}", "");
-            if (!string.IsNullOrEmpty(json))
-            {
-                BuildingData data = JsonUtility.FromJson<BuildingData>(json);
-                ApplyBuildingData(data);
-                Debug.Log($"✅ Building data loaded from PlayerPrefs");
-            }
-            else
-            {
-                Debug.LogWarning($"No building data found in PlayerPrefs for {buildingName}");
-            }
-        }
-        catch (System.Exception e)
-        {
-            Debug.LogError($"Failed to load from PlayerPrefs: {e.Message}");
+            Debug.LogError("Failed to fetch building data: " + req.error);
         }
     }
 
     void ApplyBuildingData(BuildingData data)
     {
-        // Clear existing waypoints
         ClearExistingWaypoints();
-
-        // Recreate waypoints from data
         int counter = 0;
-        foreach (var floorData in data.floorData)
+        floorWaypoints.Clear();
+
+        foreach (var floor in data.floors)
         {
-            int floor = floorData.Key;
-            foreach (var position in floorData.Value)
+            foreach (var wp in floor.waypoints)
             {
-                GameObject waypoint = Instantiate(waypointPrefab, position, Quaternion.identity);
-                waypoint.name = $"Floor{floor}_Waypoint_{counter}";
+                Vector3 pos = new Vector3(wp.x, wp.y, wp.z);
+                GameObject waypoint = Instantiate(waypointPrefab, pos, Quaternion.identity);
+                waypoint.name = $"Floor{floor.floorNumber}_Waypoint_{wp.id}";
 
                 Waypoint waypointScript = waypoint.GetComponent<Waypoint>();
                 if (waypointScript != null)
                 {
-                    waypointScript.SetWaypointId($"F{floor}_{counter}");
-                    waypointScript.SetFloorLevel(floor);
+                    waypointScript.SetWaypointId($"F{floor.floorNumber}_{wp.id}");
+                    waypointScript.SetDescription(wp.description);
+                    waypointScript.SetFloorLevel(floor.floorNumber);
                 }
+
+                if (!floorWaypoints.ContainsKey(floor.floorNumber))
+                    floorWaypoints[floor.floorNumber] = new List<WaypointData>();
+                floorWaypoints[floor.floorNumber].Add(wp);
 
                 counter++;
             }
         }
-
-        scannedPositions = data.GetAllPositions();
-        floorWaypoints = data.floorData;
         waypointCounter = counter;
-
         Debug.Log(
-            $"✅ Applied building data: {data.totalWaypoints} waypoints across {data.floorData.Count} floors"
+            $"✅ Applied building data: {data.totalWaypoints} waypoints across {data.floors.Count} floors"
         );
     }
 
@@ -458,15 +381,10 @@ public class BuildingScanner : MonoBehaviour
         foreach (var waypoint in existingWaypoints)
         {
             if (Application.isPlaying)
-            {
                 Destroy(waypoint.gameObject);
-            }
             else
-            {
                 DestroyImmediate(waypoint.gameObject);
-            }
         }
-
         scannedPositions.Clear();
         floorWaypoints.Clear();
         waypointCounter = 0;
@@ -487,100 +405,27 @@ public class BuildingScanner : MonoBehaviour
         }
     }
 
-    public int GetCurrentFloor()
-    {
-        return currentFloor;
-    }
+    public int GetCurrentFloor() => currentFloor;
+}
 
-    void CreateWaypointFromPosition(Vector3 position)
-    {
-        GameObject waypointGO = Instantiate(waypointPrefab, position, Quaternion.identity);
-        waypointGO.name = $"Waypoint_{waypointCounter}";
+// --- Data Classes ---
 
-        Waypoint waypoint = waypointGO.GetComponent<Waypoint>();
-        if (waypoint != null)
-        {
-            waypoint.SetWaypointId(waypointCounter.ToString());
-            waypoint.SetDescription($"Loaded waypoint {waypointCounter}");
-        }
+[System.Serializable]
+public class WaypointData
+{
+    public int id;
+    public float x,
+        y,
+        z;
+    public string name;
+    public string description;
+}
 
-        scannedPositions.Add(position);
-        waypointCounter++;
-    }
-
-    [ContextMenu("Debug Save Data")]
-    public void DebugSaveData()
-    {
-        Debug.Log($"=== Save Data Debug ===");
-        Debug.Log($"Building name: {buildingName}");
-        Debug.Log($"Scanned positions: {scannedPositions.Count}");
-        Debug.Log($"Floor waypoints: {floorWaypoints.Count}");
-
-        foreach (var floor in floorWaypoints)
-        {
-            Debug.Log($"Floor {floor.Key}: {floor.Value.Count} waypoints");
-            foreach (var pos in floor.Value)
-            {
-                Debug.Log($"  Position: {pos}");
-            }
-        }
-
-        Debug.Log($"Waypoint counter: {waypointCounter}");
-    }
-
-    [ContextMenu("Show Save File Location")]
-    public void ShowSaveFileLocation()
-    {
-        string persistentPath = Application.persistentDataPath;
-        string latestFile = Path.Combine(persistentPath, $"{buildingName}_latest.json");
-
-        Debug.Log($"=== Save File Locations ===");
-        Debug.Log($"Persistent Data Path: {persistentPath}");
-        Debug.Log($"Latest File: {latestFile}");
-        Debug.Log($"File exists: {File.Exists(latestFile)}");
-
-        // Show all scan files
-        string[] files = Directory.GetFiles(persistentPath, $"{buildingName}_scan_*.json");
-        Debug.Log($"Found {files.Length} scan files:");
-        foreach (string file in files)
-        {
-            Debug.Log($"  - {Path.GetFileName(file)}");
-        }
-    }
-
-    [ContextMenu("Preview Save File")]
-    public void PreviewSaveFile()
-    {
-        string latestFile = Path.Combine(
-            Application.persistentDataPath,
-            $"{buildingName}_latest.json"
-        );
-
-        if (File.Exists(latestFile))
-        {
-            string content = File.ReadAllText(latestFile);
-            Debug.Log($"=== Save File Content ===");
-            Debug.Log(content);
-
-            // Also try to parse it
-            try
-            {
-                BuildingData data = JsonUtility.FromJson<BuildingData>(content);
-                Debug.Log($"✅ JSON is valid!");
-                Debug.Log($"Building: {data.buildingName}");
-                Debug.Log($"Total waypoints: {data.totalWaypoints}");
-                Debug.Log($"Floors: {data.floorData.Count}");
-            }
-            catch (System.Exception e)
-            {
-                Debug.LogError($"❌ JSON parsing failed: {e.Message}");
-            }
-        }
-        else
-        {
-            Debug.LogWarning("No save file found yet. Try scanning some waypoints first.");
-        }
-    }
+[System.Serializable]
+public class FloorData
+{
+    public int floorNumber;
+    public List<WaypointData> waypoints = new List<WaypointData>();
 }
 
 [System.Serializable]
@@ -589,47 +434,5 @@ public class BuildingData
     public string buildingName;
     public string scanDate;
     public int totalWaypoints;
-
-    // Unity can't serialize Dictionary, so use Lists instead
-    [System.Serializable]
-    public class FloorData
-    {
-        public int floorNumber;
-        public List<Vector3> waypoints = new List<Vector3>();
-    }
-
     public List<FloorData> floors = new List<FloorData>();
-
-    // Backward compatibility - convert Dictionary to List format
-    public Dictionary<int, List<Vector3>> floorData
-    {
-        get
-        {
-            var dict = new Dictionary<int, List<Vector3>>();
-            foreach (var floor in floors)
-            {
-                dict[floor.floorNumber] = floor.waypoints;
-            }
-            return dict;
-        }
-        set
-        {
-            floors.Clear();
-            foreach (var kvp in value)
-            {
-                floors.Add(new FloorData { floorNumber = kvp.Key, waypoints = kvp.Value });
-            }
-        }
-    }
-
-    // Helper method to get all positions
-    public List<Vector3> GetAllPositions()
-    {
-        List<Vector3> allPositions = new List<Vector3>();
-        foreach (var floor in floors)
-        {
-            allPositions.AddRange(floor.waypoints);
-        }
-        return allPositions;
-    }
 }
