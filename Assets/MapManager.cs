@@ -1,7 +1,7 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using WaypointNameSpace;
-using System.Linq;
 
 [System.Serializable]
 public class Room
@@ -22,30 +22,46 @@ public class MapData
 public class MapManager : MonoBehaviour
 {
     [Header("Multi-Level Configuration")]
-    [SerializeField] private int currentLevel = 1;
-    [SerializeField] private List<int> availableLevels = new List<int> { 1, 2, 3 };
+    [SerializeField]
+    private int currentLevel = 1;
 
+    [SerializeField]
+    private List<int> availableLevels = new List<int> { 1, 2, 3 };
 
     [Header("Map Configuration")]
-    [SerializeField] private MapData mapData;
-    [SerializeField] private Transform waypointsParent;
-    [SerializeField] private List<Waypoint> waypoints = new List<Waypoint>();
-    [SerializeField] private List<Room> rooms = new List<Room>();
+    [SerializeField]
+    private MapData mapData;
+
+    [SerializeField]
+    private Transform waypointsParent;
+
+    [SerializeField]
+    private List<Waypoint> waypoints = new List<Waypoint>();
+
+    [SerializeField]
+    private List<Room> rooms = new List<Room>();
 
     [Header("Auto-Setup")]
-    [SerializeField] private bool autoFindWaypoints = true;
-    [SerializeField] private bool autoConnectNearbyWaypoints = false;
-    [SerializeField] private float autoConnectDistance = 3f;
+    [SerializeField]
+    private bool autoFindWaypoints = true;
+
+    [SerializeField]
+    private bool autoConnectNearbyWaypoints = false;
+
+    [SerializeField]
+    private float autoConnectDistance = 3f;
 
     [Header("Pathfinding")]
-    [SerializeField] private Pathfinder pathfinder;
-
+    [SerializeField]
+    private Pathfinder pathfinder;
 
     [Header("Debug")]
-    [SerializeField] private bool showDebugInfo = true;
+    [SerializeField]
+    private bool showDebugInfo = true;
 
     [Header("UI Integration")]
-    [SerializeField] private NavigationUI navigationUI;
+    [SerializeField]
+    private NavigationUI navigationUI;
 
     void Start()
     {
@@ -81,11 +97,15 @@ public class MapManager : MonoBehaviour
 
             // Verify initialization worked
             Debug.Log($"After init - Graph nodes: {pathfinder.Graph?.nodes?.Count ?? -1}");
-            Debug.Log($"After init - Adjacency list: {pathfinder.Graph?.adjacencyList?.Count ?? -1}");
+            Debug.Log(
+                $"After init - Adjacency list: {pathfinder.Graph?.adjacencyList?.Count ?? -1}"
+            );
         }
         else
         {
-            Debug.LogError("Pathfinder not found! Please add Pathfinder script to a GameObject in the scene.");
+            Debug.LogError(
+                "Pathfinder not found! Please add Pathfinder script to a GameObject in the scene."
+            );
         }
     }
 
@@ -119,7 +139,9 @@ public class MapManager : MonoBehaviour
         // Only auto-find if the list is empty or auto-find is specifically enabled
         if (!autoFindWaypoints && waypoints.Count > 0)
         {
-            Debug.Log("Auto-find disabled and waypoints already assigned. Keeping existing waypoints.");
+            Debug.Log(
+                "Auto-find disabled and waypoints already assigned. Keeping existing waypoints."
+            );
             return;
         }
 
@@ -262,12 +284,11 @@ public class MapManager : MonoBehaviour
     public List<Waypoint> GetLevelTransitions(int fromLevel, int toLevel)
     {
         return waypoints.FindAll(wp =>
-            wp.getFloorLevel() == fromLevel &&
-            wp.getTargetLevel() == toLevel &&
-            (wp.Type == WaypointType.Elevator || wp.Type == WaypointType.Stairs)
+            wp.getFloorLevel() == fromLevel
+            && wp.getTargetLevel() == toLevel
+            && (wp.Type == WaypointType.Elevator || wp.Type == WaypointType.Stairs)
         );
     }
-
 
     public List<Waypoint> FindPath(string startWaypointId, string endWaypointId)
     {
@@ -282,7 +303,6 @@ public class MapManager : MonoBehaviour
 
         return pathfinder.FindPath(startWaypoint, endWaypoint);
     }
-
 
     [ContextMenu("Test Complete Navigation")]
     public void TestCompleteNavigation()
@@ -303,7 +323,9 @@ public class MapManager : MonoBehaviour
             var startWaypoint = waypoints[0];
             var endWaypoint = waypoints[waypoints.Count - 1];
 
-            Debug.Log($"Testing navigation from {startWaypoint.WaypointId} to {endWaypoint.WaypointId}");
+            Debug.Log(
+                $"Testing navigation from {startWaypoint.WaypointId} to {endWaypoint.WaypointId}"
+            );
             var path = pathfinder.FindPath(startWaypoint, endWaypoint);
 
             if (path.Count > 0)
@@ -329,7 +351,9 @@ public class MapManager : MonoBehaviour
 
         foreach (var waypoint in waypoints)
         {
-            Debug.Log($"Waypoint '{waypoint.WaypointId}' has {waypoint.ConnectedWaypoints.Count} connections:");
+            Debug.Log(
+                $"Waypoint '{waypoint.WaypointId}' has {waypoint.ConnectedWaypoints.Count} connections:"
+            );
             foreach (var connected in waypoint.ConnectedWaypoints)
             {
                 if (connected != null)
@@ -367,7 +391,7 @@ public class MapManager : MonoBehaviour
             Debug.Log($"Pathfinder graph nodes: {pathfinder.Graph?.nodes?.Count ?? 0}");
         }
     }
-    
+
     public void StartNavigationFromUI(string destinationId)
     {
         var destination = GetWaypointById(destinationId);

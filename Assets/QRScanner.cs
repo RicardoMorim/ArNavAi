@@ -1,28 +1,43 @@
+using System.Collections;
+using Unity.Collections;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.XR.ARFoundation;
+using UnityEngine.XR.ARSubsystems;
+using WaypointNameSpace;
 using ZXing;
 using ZXing.Common;
-using UnityEngine.XR.ARSubsystems;
-using System.Collections;
-using Unity.Collections;
-using WaypointNameSpace;
 
 public class QRScanner : MonoBehaviour
 {
     [Header("AR Camera")]
-    [SerializeField] private ARCameraManager arCameraManager;
+    [SerializeField]
+    private ARCameraManager arCameraManager;
 
     [Header("UI")]
-    [SerializeField] private RawImage cameraDisplay;
-    [SerializeField] private Text resultText;
+    [SerializeField]
+    private RawImage cameraDisplay;
+
+    [SerializeField]
+    private Text resultText;
 
     [Header("Navigation")]
-    [SerializeField] private MapManager mapManager;
+    [SerializeField]
+    private MapManager mapManager;
 
     [Header("Scanning Settings")]
-    [SerializeField] private float scanInterval = 0.5f; // Limit scanning frequency
-    [SerializeField] private bool continuousScanning = false;
+    [SerializeField]
+    private float scanInterval = 0.5f; // Limit scanning frequency
+
+    [SerializeField]
+    private bool continuousScanning = false;
+
+    [Header("Debug")]
+    [SerializeField]
+    private bool showQRDebug = false;
+
+    [SerializeField]
+    private GameObject qrDebugPanel;
 
     private IBarcodeReader barcodeReader;
     private bool isScanning = true;
@@ -31,39 +46,58 @@ public class QRScanner : MonoBehaviour
 
     void Start()
     {
+        // Hide QR debug UI by default
+        if (qrDebugPanel != null)
+            qrDebugPanel.SetActive(showQRDebug);
+
+        if (resultText != null)
+            resultText.gameObject.SetActive(showQRDebug);
+
+        if (cameraDisplay != null)
+            cameraDisplay.gameObject.SetActive(showQRDebug);
+
         // Get AR Camera Manager if not assigned
         if (arCameraManager == null)
             arCameraManager = FindObjectOfType<ARCameraManager>();
 
         // Initialize barcode reader
-        barcodeReader = new BarcodeReader
-        {
-            AutoRotate = true,
-            TryInverted = true,
-            Options = new DecodingOptions
-            {
-                TryHarder = true,
-                PossibleFormats = new[] { BarcodeFormat.QR_CODE }
-            }
-        };
-
-        // Subscribe to AR camera frame events
         if (arCameraManager != null)
         {
+            barcodeReader = new BarcodeReader();
             arCameraManager.frameReceived += OnCameraFrameReceived;
+            Debug.Log("QR Scanner initialized");
         }
         else
         {
-            Debug.LogError("ARCameraManager not found!");
+            Debug.LogError("AR Camera Manager not found!");
         }
+    }
+
+    [ContextMenu("Toggle QR Debug")]
+    public void ToggleQRDebug()
+    {
+        showQRDebug = !showQRDebug;
+
+        if (qrDebugPanel != null)
+            qrDebugPanel.SetActive(showQRDebug);
+
+        if (resultText != null)
+            resultText.gameObject.SetActive(showQRDebug);
+
+        if (cameraDisplay != null)
+            cameraDisplay.gameObject.SetActive(showQRDebug);
+
+        Debug.Log($"QR Debug: {(showQRDebug ? "ON" : "OFF")}");
     }
 
     void OnCameraFrameReceived(ARCameraFrameEventArgs eventArgs)
     {
-        if (!isScanning || isProcessing) return;
+        if (!isScanning || isProcessing)
+            return;
 
         // Limit scanning frequency to avoid performance issues
-        if (Time.time - lastScanTime < scanInterval) return;
+        if (Time.time - lastScanTime < scanInterval)
+            return;
 
         lastScanTime = Time.time;
         TryDecodeFromARCamera();
@@ -90,7 +124,7 @@ public class QRScanner : MonoBehaviour
                 inputRect = new RectInt(0, 0, image.width, image.height),
                 outputDimensions = new Vector2Int(image.width / 2, image.height / 2), // Reduce resolution for performance
                 outputFormat = TextureFormat.RGBA32,
-                transformation = XRCpuImage.Transformation.MirrorY
+                transformation = XRCpuImage.Transformation.MirrorY,
             };
 
             // Create buffer
@@ -104,22 +138,26 @@ public class QRScanner : MonoBehaviour
 
                 // Create texture
                 Texture2D texture = new Texture2D(
-                    conversionParams.outputDimensions.x, 
-                    conversionParams.outputDimensions.y, 
-                    TextureFormat.RGBA32, 
+                    conversionParams.outputDimensions.x,
+                    conversionParams.outputDimensions.y,
+                    TextureFormat.RGBA32,
                     false
                 );
-                
+
                 texture.LoadRawTextureData(buffer);
                 texture.Apply();
 
                 // Decode with ZXing
-                var result = barcodeReader.Decode(texture.GetPixels32(), texture.width, texture.height);
+                var result = barcodeReader.Decode(
+                    texture.GetPixels32(),
+                    texture.width,
+                    texture.height
+                );
 
                 if (result != null)
                 {
                     Debug.Log("QR Code detected: " + result.Text);
-                    
+
                     // Update UI on main thread
                     if (resultText != null)
                     {
@@ -183,17 +221,6 @@ public class QRScanner : MonoBehaviour
         }
     }
 
-    void OnWaypointFound(Waypoint waypoint)
-    {
-        // This is where you'll integrate with your positioning system
-        Debug.Log($"Waypoint found: {waypoint.WaypointId} at position {waypoint.Position}");
-        
-        // You can add more logic here, such as:
-        // - Calibrate user position based on waypoint
-        // - Update navigation system
-        // - Show UI feedback
-    }
-
     public void StartScanning()
     {
         isScanning = true;
@@ -225,6 +252,26 @@ public class QRScanner : MonoBehaviour
         if (pauseStatus)
         {
             isScanning = false;
+        }
+    }
+
+    void OnWaypointFound(Waypoint waypoint)
+    {
+        Debug.Log($"Waypoint found: {waypoint.WaypointId} at position {waypoint.Position}");
+
+        // Get position tracker and calibrate
+        var positionTracker = FindObjectOfType<PositionTracker>();
+        if (positionTracker != null)
+        {
+            positionTracker.CalibrateFromQR(waypoint);
+        }
+
+        // Auto-start navigation to a destination
+        var arNavigator = FindObjectOfType<ARNavigator>();
+        if (arNavigator != null)
+        {
+            // You can add logic here to start navigation
+            Debug.Log("Ready for navigation from calibrated position");
         }
     }
 }
