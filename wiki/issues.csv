@@ -1,0 +1,17 @@
+Title;Description;Milestone;Sprint;Due Date;Assignee;Labels
+Setup do projeto;AR Foundation build Android;Semana 1 – Core do sistema;Sprint 1;2025-07-27;ricardo.a.morim;setup,AR,android
+Leitura de QR codes;Usando ZXing;Semana 1 – Core do sistema;Sprint 1;2025-07-27;ricardo.a.morim;QR,AR
+Criação dos waypoints e ligações entre eles;;Semana 1 – Core do sistema;Sprint 1;2025-07-27;ricardo.a.morim;navigation,waypoints
+Implementar algoritmo de pathfinding;Algoritmo A*;Semana 1 – Core do sistema;Sprint 1;2025-07-27;ricardo.a.morim;pathfinding,algorithm
+Sistema de posicionamento via QR;;Semana 1 – Core do sistema;Sprint 1;2025-07-27;ricardo.a.morim;QR,positioning
+Testes iniciais de navegação e pathfinding;;Semana 1 – Core do sistema;Sprint 1;2025-07-27;ricardo.a.morim;testing,pathfinding
+Criar prefab das setas em AR;;Semana 2 – Navegação em AR + Interface;Sprint 2;2025-08-03;ricardo.a.morim;AR,navigation,prefab
+Implementar ARNavigator;Setas ao longo do caminho;Semana 2 – Navegação em AR + Interface;Sprint 2;2025-08-03;ricardo.a.morim;AR,navigation
+Criar UI;Escolha de destino e início da navegação;Semana 2 – Navegação em AR + Interface;Sprint 2;2025-08-03;ricardo.a.morim;UI,navigation
+Instruções de navegação textuais;vira à direita, etc.;Semana 2 – Navegação em AR + Interface;Sprint 2;2025-08-03;ricardo.a.morim;UI,navigation,instructions
+Testar navegação completa;UI, AR e QR codes;Semana 2 – Navegação em AR + Interface;Sprint 2;2025-08-03;ricardo.a.morim;testing,navigation,AR,QR
+Adicionar instruções por voz;Text-To-Speech;Semana 3 – Acessibilidade, Mapa 2D e Polimento;Sprint 3;2025-08-08;ricardo.a.morim;accessibility,voice
+Criar mini-mapa 2D;Rota visível;Semana 3 – Acessibilidade, Mapa 2D e Polimento;Sprint 3;2025-08-08;ricardo.a.morim;UI,map
+Sistema de acessibilidade e feedback de voz;;Semana 3 – Acessibilidade, Mapa 2D e Polimento;Sprint 3;2025-08-08;ricardo.a.morim;accessibility,voice
+Otimizações e testes finais;Consumo, erros, dispositivos diferentes;Semana 3 – Acessibilidade, Mapa 2D e Polimento;Sprint 3;2025-08-08;ricardo.a.morim;testing,optimization,bugs
+Gerar APK;Preparar material de apresentação;Semana 3 – Acessibilidade, Mapa 2D e Polimento;Sprint 3;2025-08-08;ricardo.a.morim;build,presentation

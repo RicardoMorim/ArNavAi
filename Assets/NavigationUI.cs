@@ -5,6 +5,17 @@ using WaypointNameSpace;
 
 public class NavigationUI : MonoBehaviour
 {
+    public enum UIState
+    {
+        MainMenu,
+        Scanning,
+        ChooseLocation,
+        Navigating,
+        Idle,
+    }
+
+    private UIState currentState = UIState.MainMenu;
+
     [Header("UI Elements")]
     [SerializeField]
     private Text statusText;
@@ -16,10 +27,10 @@ public class NavigationUI : MonoBehaviour
     private Button stopNavigationButton;
 
     [SerializeField]
-    private Dropdown destinationDropdown;
+    private Button startNavigationButton;
 
     [SerializeField]
-    private Button startNavigationButton;
+    private Dropdown destinationDropdown;
 
     [Header("Navigation Info")]
     [SerializeField]
@@ -33,38 +44,40 @@ public class NavigationUI : MonoBehaviour
     private ARNavigator arNavigator;
 
     [SerializeField]
-    private MapManager mapManager;
+    private WaypointGraphManager graphManager;
 
     [Header("UI Panels")]
     [SerializeField]
-    private GameObject navigationPanel;
-
-    [SerializeField]
-    private GameObject scanningPanel;
-
-    [SerializeField]
     private GameObject mainMenuPanel;
 
-    private List<Waypoint> availableDestinations = new List<Waypoint>();
+    [SerializeField]
+    private GameObject chooseLocationPanel;
+
+    [SerializeField]
+    private GameObject navigationPanel;
+
+    private List<WaypointGraphNode> availableDestinations = new List<WaypointGraphNode>();
 
     void Start()
     {
-        Debug.Log("NavigationUI Start called");
+        LogToStatus("NavigationUI Start called");
 
         // Get references if not assigned
         if (arNavigator == null)
         {
-            arNavigator = FindObjectOfType<ARNavigator>();
-            Debug.Log($"Auto-found ARNavigator: {arNavigator != null}");
+            arNavigator = FindFirstObjectByType<ARNavigator>();
+            LogToStatus($"Auto-found ARNavigator: {arNavigator != null}");
         }
 
-        if (mapManager == null)
+        if (graphManager == null)
         {
-            mapManager = FindObjectOfType<MapManager>();
-            Debug.Log($"Auto-found MapManager: {mapManager != null}");
+            graphManager = FindFirstObjectByType<WaypointGraphManager>();
+            LogToStatus($"Auto-found WaypointGraphManager: {graphManager != null}");
         }
 
+        PopulateDestinations();
         SetupUI();
+        SetUIState(UIState.MainMenu);
 
         // Force population after MapManager has loaded
         Invoke("PopulateDestinations", 1f); // Increased delay
@@ -79,54 +92,98 @@ public class NavigationUI : MonoBehaviour
     {
         // Setup button listeners
         if (startNavigationButton != null)
-            startNavigationButton.onClick.AddListener(StartNavigation);
+        {
+            startNavigationButton.onClick.AddListener(() =>
+            {
+                StartNavigation();
+                SetUIState(UIState.Navigating);
+            });
+        }
 
         if (stopNavigationButton != null)
-            stopNavigationButton.onClick.AddListener(StopNavigation);
+        {
+            stopNavigationButton.onClick.AddListener(() =>
+            {
+                StopNavigation();
+                SetUIState(UIState.MainMenu);
+            });
+        }
 
         // Initially hide navigation controls
         if (stopNavigationButton != null)
             stopNavigationButton.gameObject.SetActive(false);
     }
 
-    void PopulateDestinations()
+    public void SetUIState(UIState state)
     {
-        Debug.Log("PopulateDestinations called");
+        currentState = state;
+        mainMenuPanel.SetActive(state == UIState.MainMenu);
+        chooseLocationPanel.SetActive(state == UIState.ChooseLocation);
+        navigationPanel.SetActive(state == UIState.Navigating);
 
-        if (destinationDropdown == null)
+        // Hide all panels by default
+        if (navigationPanel != null)
+            navigationPanel.SetActive(false);
+        if (mainMenuPanel != null)
+            mainMenuPanel.SetActive(false);
+        if (chooseLocationPanel != null)
+            chooseLocationPanel.SetActive(false);
+
+        // Hide all buttons by default
+        if (startNavigationButton != null)
+            startNavigationButton.gameObject.SetActive(false);
+        if (stopNavigationButton != null)
+            stopNavigationButton.gameObject.SetActive(false);
+        if (destinationDropdown != null)
+            destinationDropdown.gameObject.SetActive(false);
+
+        switch (state)
         {
-            Debug.LogError("Destination dropdown is null!");
-            return;
+            case UIState.MainMenu:
+                if (mainMenuPanel != null)
+                    mainMenuPanel.SetActive(true);
+                break;
+            case UIState.Scanning:
+                // No floor control panel needed
+                break;
+            case UIState.ChooseLocation:
+                if (chooseLocationPanel != null)
+                    chooseLocationPanel.SetActive(true);
+                break;
+            case UIState.Navigating:
+                if (navigationPanel != null)
+                    navigationPanel.SetActive(true);
+                if (stopNavigationButton != null)
+                    stopNavigationButton.gameObject.SetActive(true);
+                if (destinationDropdown != null)
+                    destinationDropdown.gameObject.SetActive(true);
+                break;
+            case UIState.Idle:
+                // All panels hidden
+                break;
         }
+    }
 
-        if (mapManager == null)
-        {
-            Debug.LogError("MapManager is null!");
+    public void EnterChooseLocationMode()
+    {
+        SetUIState(UIState.ChooseLocation);
+    }
+
+    public void PopulateDestinations()
+    {
+        if (destinationDropdown == null || graphManager == null)
             return;
-        }
 
-        var waypoints = mapManager.GetWaypoints();
-        Debug.Log($"Found {waypoints.Count} waypoints");
-
-        if (waypoints.Count == 0)
-        {
-            Debug.LogWarning("No waypoints found in MapManager!");
-            return;
-        }
-
-        availableDestinations = waypoints;
         destinationDropdown.ClearOptions();
+        var options = new List<string>();
+        availableDestinations.Clear();
 
-        List<string> options = new List<string>();
-        foreach (var waypoint in availableDestinations)
+        foreach (var node in graphManager.nodes)
         {
-            string displayName = waypoint.WaypointId;
-            options.Add(displayName);
-            Debug.Log($"Added option: {displayName}");
+            options.Add(node.name);
+            availableDestinations.Add(node);
         }
-
         destinationDropdown.AddOptions(options);
-        Debug.Log($"Dropdown populated with {options.Count} options");
     }
 
     public void StartNavigation()
@@ -137,18 +194,14 @@ public class NavigationUI : MonoBehaviour
         int selectedIndex = destinationDropdown.value;
         if (selectedIndex >= 0 && selectedIndex < availableDestinations.Count)
         {
-            Waypoint destination = availableDestinations[selectedIndex];
-            arNavigator.StartNavigation(destination);
+            WaypointGraphNode destination = availableDestinations[selectedIndex];
+            arNavigator.StartNavigation(destination.id);
 
-            // Update UI state
-            if (startNavigationButton != null)
-                startNavigationButton.gameObject.SetActive(false);
-            if (stopNavigationButton != null)
-                stopNavigationButton.gameObject.SetActive(true);
+            // UI state is now handled by SetUIState
             if (destinationDropdown != null)
                 destinationDropdown.interactable = false;
 
-            UpdateStatusText($"Navigating to {destination.WaypointId}");
+            UpdateStatusText($"Navigating to {destination.name}");
         }
     }
 
@@ -159,11 +212,7 @@ public class NavigationUI : MonoBehaviour
 
         arNavigator.StopNavigation();
 
-        // Update UI state
-        if (startNavigationButton != null)
-            startNavigationButton.gameObject.SetActive(true);
-        if (stopNavigationButton != null)
-            stopNavigationButton.gameObject.SetActive(false);
+        // UI state is now handled by SetUIState
         if (destinationDropdown != null)
             destinationDropdown.interactable = true;
 
@@ -195,7 +244,7 @@ public class NavigationUI : MonoBehaviour
             // Update instruction
             if (instructionText != null && arNavigator.CurrentTarget != null)
             {
-                instructionText.text = $"Walk to: {arNavigator.CurrentTarget.WaypointId}";
+                instructionText.text = $"Walk to: {arNavigator.CurrentTarget.id}";
             }
         }
     }
@@ -210,73 +259,92 @@ public class NavigationUI : MonoBehaviour
             instructionText.text = "";
     }
 
-    void UpdateStatusText(string message)
+    public void UpdateStatusText(string message)
     {
         if (statusText != null)
             statusText.text = message;
-        Debug.Log($"UI: {message}");
+        LogToStatus($"UI: {message}");
     }
 
     [ContextMenu("Debug NavigationUI")]
     public void DebugNavigationUI()
     {
-        Debug.Log("=== NavigationUI Debug ===");
-        Debug.Log($"MapManager assigned: {mapManager != null}");
-        Debug.Log($"ARNavigator assigned: {arNavigator != null}");
-        Debug.Log($"Dropdown assigned: {destinationDropdown != null}");
+        LogToStatus("=== NavigationUI Debug ===");
+        // MapManager is obsolete, no longer needed
+        LogToStatus($"ARNavigator assigned: {arNavigator != null}");
+        LogToStatus($"Dropdown assigned: {destinationDropdown != null}");
 
-        if (mapManager != null)
+        if (graphManager != null)
         {
-            var waypoints = mapManager.GetWaypoints();
-            Debug.Log($"MapManager has {waypoints.Count} waypoints");
+            var nodes = graphManager.nodes;
+            LogToStatus($"WaypointGraphManager has {nodes.Count} waypoints");
 
-            foreach (var wp in waypoints)
+            foreach (var node in nodes)
             {
-                Debug.Log($"Waypoint: {wp.WaypointId}");
+                LogToStatus($"Waypoint: {node.id}");
             }
         }
 
         if (destinationDropdown != null)
         {
-            Debug.Log($"Dropdown options: {destinationDropdown.options.Count}");
+            LogToStatus($"Dropdown options: {destinationDropdown.options.Count}");
         }
     }
 
     public void EnterScanningMode()
     {
-        // Hide navigation UI
-        if (navigationPanel != null)
-            navigationPanel.SetActive(false);
-
-        if (mainMenuPanel != null)
-            mainMenuPanel.SetActive(false);
-
-        // Show only scanning UI
-        if (scanningPanel != null)
-            scanningPanel.SetActive(true);
-
-        Debug.Log("Entered scanning mode - UI hidden");
+        SetUIState(UIState.Scanning);
+        LogToStatus("Entered scanning mode - UI updated");
+        // Optionally trigger QRScanner to start scanning
+        var qrScanner = FindObjectOfType<QRScanner>();
+        if (qrScanner != null)
+            qrScanner.StartScanning();
     }
 
     public void ExitScanningMode()
     {
-        // Show navigation UI
-        if (navigationPanel != null)
-            navigationPanel.SetActive(true);
-
-        if (mainMenuPanel != null)
-            mainMenuPanel.SetActive(true);
-
-        // Hide scanning UI
-        if (scanningPanel != null)
-            scanningPanel.SetActive(false);
-
-        Debug.Log("Exited scanning mode - UI restored");
+        SetUIState(UIState.MainMenu);
+        LogToStatus("Exited scanning mode - UI updated");
     }
 
     [ContextMenu("Test Dropdown Population")]
     public void TestDropdownPopulation()
     {
         PopulateDestinations();
+    }
+
+    void ShowArrow(WaypointGraphNode from, WaypointGraphNode to)
+    {
+        Vector3 arrowPos = from.position + Vector3.up * 1.5f;
+        Vector3 direction = (to.position - from.position).normalized;
+        // Use arrowPrefab from ARNavigator if available
+        if (arNavigator != null)
+        {
+            var prefabField = typeof(ARNavigator).GetField(
+                "arrowPrefab",
+                System.Reflection.BindingFlags.NonPublic
+                    | System.Reflection.BindingFlags.Instance
+                    | System.Reflection.BindingFlags.Public
+            );
+            if (prefabField != null)
+            {
+                GameObject arrowPrefab = prefabField.GetValue(arNavigator) as GameObject;
+                if (arrowPrefab != null)
+                {
+                    GameObject arrow = Instantiate(
+                        arrowPrefab,
+                        arrowPos,
+                        Quaternion.LookRotation(direction)
+                    );
+                }
+            }
+        }
+    }
+
+    void LogToStatus(string message)
+    {
+        if (statusText != null)
+            statusText.text += "\n" + message;
+        LogToStatus(message);
     }
 }

@@ -14,7 +14,7 @@ GameObject:
   - component: {fileID: 7163905521813865765}
   - component: {fileID: 5553422825277483317}
   m_Layer: 0
-  m_Name: ARArrow
+  m_Name: ArrowPrefab
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0

@@ -1,5 +1,0 @@
-1 - Decidir o que fazer nas proximas 3 semanas
-2 - Quando fazer
-
-Criar um requirements engineering e use case
-
