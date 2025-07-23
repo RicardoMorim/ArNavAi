@@ -31,11 +31,28 @@ public class ARArrow : MonoBehaviour
         arrowRenderer = GetComponent<Renderer>();
         baseScale = transform.localScale;
 
+        if (arrowRenderer == null)
+        {
+            Debug.LogError($"ARArrow: No Renderer found on {gameObject.name}");
+        }
+
         // Create material instance for this arrow
         if (arrowRenderer != null)
         {
             arrowMaterial = arrowRenderer.material;
-            arrowMaterial.color = arrowColor;
+            if (arrowMaterial == null)
+            {
+                Debug.LogError($"ARArrow: No Material found on Renderer for {gameObject.name}");
+            }
+            else
+            {
+                arrowMaterial.color = arrowColor;
+                Debug.Log($"ARArrow: Material color set to {arrowColor} for {gameObject.name}");
+            }
+        }
+        else
+        {
+            Debug.LogError($"ARArrow: Renderer is null on Start for {gameObject.name}");
         }
     }
 
@@ -50,6 +67,15 @@ public class ARArrow : MonoBehaviour
         {
             AnimateGlowing();
         }
+    }
+
+    // Debug helper to check arrow status
+    public void DebugArrowStatus()
+    {
+        Debug.Log(
+            $"ARArrow Debug: name={gameObject.name}, active={gameObject.activeSelf}, color={arrowColor}, material={(arrowMaterial != null ? arrowMaterial.name : "null")}"
+        );
+        // Added new line for Windows compatibility
     }
 
     void AnimatePulsing()
@@ -71,6 +97,7 @@ public class ARArrow : MonoBehaviour
     public void SetDirection(Vector3 direction)
     {
         transform.rotation = Quaternion.LookRotation(direction);
+        Debug.Log($"ARArrow: SetDirection called with {direction} for {gameObject.name}");
     }
 
     public void SetColor(Color color)
@@ -79,11 +106,20 @@ public class ARArrow : MonoBehaviour
         if (arrowMaterial != null)
         {
             arrowMaterial.color = color;
+            Debug.Log($"ARArrow: SetColor applied {color} to material for {gameObject.name}");
+        }
+        else
+        {
+            Debug.LogWarning(
+                $"ARArrow: SetColor called but arrowMaterial is null for {gameObject.name}\r\n"
+            );
+            // Added new line for Windows compatibility
         }
     }
 
     public void SetActive(bool active)
     {
         gameObject.SetActive(active);
+        Debug.Log($"ARArrow: SetActive({active}) called for {gameObject.name}");
     }
 }

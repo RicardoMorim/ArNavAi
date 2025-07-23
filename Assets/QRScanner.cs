@@ -23,7 +23,16 @@ public class QRScanner : MonoBehaviour
     [SerializeField]
     private float scanInterval = 1.0f;
 
+    [Header("AR Foundation")]
+    [SerializeField]
+    private UnityEngine.XR.ARFoundation.ARCameraManager arCameraManager;
+
+    [SerializeField]
+    private Text resultText;
+
     private bool isScanning = false;
+    private bool isProcessing = false;
+    private ZXing.BarcodeReader barcodeReader = new ZXing.BarcodeReader();
 
     void Start()
     {
@@ -35,63 +44,33 @@ public class QRScanner : MonoBehaviour
             arNavigator = FindFirstObjectByType<ARNavigator>();
         if (navigationUI == null)
             navigationUI = FindFirstObjectByType<NavigationUI>();
+        if (arCameraManager == null)
+        {
+            var camObj = arCamera != null ? arCamera.gameObject : null;
+            if (camObj != null)
+                arCameraManager =
+                    camObj.GetComponent<UnityEngine.XR.ARFoundation.ARCameraManager>();
+        }
     }
 
     public void StartScanning()
     {
         isScanning = true;
-        StartCoroutine(ScanRoutine());
+        AppendResultLog("QRScanner: StartScanning called");
     }
 
     public void StopScanning()
     {
         isScanning = false;
-        StopAllCoroutines();
         navigationUI.ExitScanningMode();
+        AppendResultLog("QRScanner: StopScanning called");
     }
-
-    private IEnumerator ScanRoutine()
-    {
-        while (isScanning)
-        {
-            yield return new WaitForSeconds(scanInterval);
-        }
-    }
-
-    private void OnQRCodeScanned(string qrData)
-    {
-        // Parse QR data to get waypoint ID
-        // Use QR code value directly as string
-        WaypointGraphNode node = graphManager.GetNodeByQRCode(qrData);
-        if (node != null)
-        {
-            arNavigator.SetCurrentWaypointByQRCode(qrData);
-            navigationUI.UpdateStatusText($"Calibrated to waypoint {node.name}");
-        }
-        else
-        {
-            navigationUI.UpdateStatusText($"Waypoint for QR '{qrData}' not found");
-        }
-    }
-
-    // --- AR Foundation QR decode logic (for real QR scanning) ---
-    [Header("AR Foundation")]
-    [SerializeField]
-    private UnityEngine.XR.ARFoundation.ARCameraManager arCameraManager;
-    private bool isProcessing = false;
-    private ZXing.BarcodeReader barcodeReader = new ZXing.BarcodeReader();
-
-    [SerializeField]
-    private Text resultText;
-
-    // Removed unused continuousScanning field
-    private string currentWaypointId = null;
 
     void Update()
     {
-        // Try to decode QR from AR camera if scanning and not already processing
         if (isScanning && arCameraManager != null && !isProcessing)
         {
+            AppendResultLog("Scanning...");
             TryDecodeFromARCamera();
         }
     }
@@ -104,7 +83,12 @@ public class QRScanner : MonoBehaviour
             )
         )
         {
+            AppendResultLog("Image acquired, processing...");
             StartCoroutine(ProcessImage(image));
+        }
+        else
+        {
+            AppendResultLog("Could not acquire image!");
         }
     }
 
@@ -141,17 +125,19 @@ public class QRScanner : MonoBehaviour
 
             if (result != null)
             {
-                Debug.Log("QR Code detected: " + result.Text);
-                if (resultText != null)
-                    resultText.text = "QR: " + result.Text;
+                AppendResultLog("QR Code detected: " + result.Text);
                 ProcessQRResult(result.Text);
+            }
+            else
+            {
+                AppendResultLog("No QR code detected.");
             }
 
             UnityEngine.Object.Destroy(texture);
         }
         catch (System.Exception ex)
         {
-            Debug.LogError("Error processing QR image: " + ex.Message);
+            AppendResultLog("Error: " + ex.Message);
         }
         finally
         {
@@ -165,20 +151,47 @@ public class QRScanner : MonoBehaviour
 
     void ProcessQRResult(string qrText)
     {
-        Debug.Log($"Scanned QR: {qrText}");
-        if (graphManager != null)
+        AppendResultLog("Processing QR: " + qrText);
+
+        var node = graphManager.GetNodeByQRCode(qrText);
+        if (node != null)
         {
-            var node = graphManager.GetNodeByQRCode(qrText);
-            if (node != null)
+            arNavigator.SetCurrentWaypointByQRCode(node.qrCodeValue);
+            navigationUI.UpdateStatusText($"QR scanned: {node.name}");
+
+            if (arNavigator.IsNavigating)
             {
-                arNavigator.SetCurrentWaypointByQRCode(qrText);
-                navigationUI.UpdateStatusText($"Calibrated to waypoint {node.name}");
-                navigationUI.EnterChooseLocationMode(); // <-- Add this line
+                if (
+                    arNavigator.CurrentTarget != null
+                    && arNavigator.CurrentTarget.id == node.id
+                    && arNavigator.RemainingWaypoints == 0
+                )
+                {
+                    arNavigator.StopNavigation();
+                    navigationUI.UpdateStatusText($"Arrived at destination: {node.name}");
+                    AppendResultLog("Arrived at destination: " + node.name);
+                }
+                else
+                {
+                    arNavigator.RecalculatePathFromCurrent();
+                    AppendResultLog("Recalculated path from: " + node.name);
+                }
             }
             else
             {
-                navigationUI.UpdateStatusText($"No waypoint found for QR: {qrText}");
+                AppendResultLog("Position updated to: " + node.name);
             }
         }
+        else
+        {
+            navigationUI.UpdateStatusText($"No waypoint found for QR: {qrText}");
+            AppendResultLog("No waypoint found for QR: " + qrText);
+        }
+    }
+
+    void AppendResultLog(string message)
+    {
+        if (resultText != null)
+            resultText.text += "\n" + message;
     }
 }

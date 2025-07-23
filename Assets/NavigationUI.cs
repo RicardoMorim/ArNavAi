@@ -35,6 +35,10 @@ public class NavigationUI : MonoBehaviour
     [SerializeField]
     private Dropdown startLocationDropdown;
 
+    [Header("QR Scanner")]
+    [SerializeField]
+    private QRScanner qrScanner;
+
     [Header("Navigation Info")]
     [SerializeField]
     private Text distanceText;
@@ -110,8 +114,6 @@ public class NavigationUI : MonoBehaviour
             });
         }
 
-
-
         if (stopNavigationButton != null)
             stopNavigationButton.gameObject.SetActive(false);
     }
@@ -136,7 +138,7 @@ public class NavigationUI : MonoBehaviour
         mainMenuPanel?.SetActive(state == UIState.MainMenu);
         chooseLocationPanel?.SetActive(state == UIState.ChooseLocation);
         navigationPanel?.SetActive(state == UIState.Navigating);
-    
+
         // Hide all panels by default
         if (navigationPanel != null)
             navigationPanel.SetActive(false);
@@ -144,7 +146,7 @@ public class NavigationUI : MonoBehaviour
             mainMenuPanel.SetActive(false);
         if (chooseLocationPanel != null)
             chooseLocationPanel.SetActive(false);
-    
+
         // Hide all buttons/dropdowns by default
         if (startNavigationButton != null)
             startNavigationButton.gameObject.SetActive(false);
@@ -152,7 +154,7 @@ public class NavigationUI : MonoBehaviour
             stopNavigationButton.gameObject.SetActive(false);
         if (destinationDropdown != null)
             destinationDropdown.gameObject.SetActive(false);
-    
+
         switch (state)
         {
             case UIState.MainMenu:
@@ -185,7 +187,7 @@ public class NavigationUI : MonoBehaviour
                 break;
         }
     }
-    
+
     public void EnterChooseLocationMode()
     {
         SetUIState(UIState.ChooseLocation);
@@ -224,19 +226,22 @@ public class NavigationUI : MonoBehaviour
 
     public void StartNavigation()
     {
-        if (arNavigator == null || destinationDropdown == null)
+        if (destinationDropdown == null || arNavigator == null)
+        {
+            UpdateStatusText("Navigator or destination dropdown missing!");
             return;
+        }
 
         int selectedIndex = destinationDropdown.value;
         if (selectedIndex >= 0 && selectedIndex < availableDestinations.Count)
         {
-            WaypointGraphNode destination = availableDestinations[selectedIndex];
-            arNavigator.StartNavigation(destination.id);
-
-            if (destinationDropdown != null)
-                destinationDropdown.interactable = false;
-
-            UpdateStatusText($"Navigating to {destination.name}");
+            var destinationNode = availableDestinations[selectedIndex];
+            arNavigator.StartNavigation(destinationNode.id);
+            UpdateStatusText($"Navigation started to {destinationNode.name}");
+        }
+        else
+        {
+            UpdateStatusText("Please select a valid destination.");
         }
     }
 
@@ -325,9 +330,9 @@ public class NavigationUI : MonoBehaviour
     {
         SetUIState(UIState.Scanning);
         LogToStatus("Entered scanning mode - UI updated");
-        var qrScanner = FindFirstObjectByType<QRScanner>();
         if (qrScanner != null)
         {
+            qrScanner = FindFirstObjectByType<QRScanner>();
             LogToStatus("Starting QR scanning...");
             qrScanner.StartScanning();
         }

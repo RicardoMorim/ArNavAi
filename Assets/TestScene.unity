@@ -2988,6 +2988,7 @@ MonoBehaviour:
   startNavigationButton: {fileID: 1612144222}
   destinationDropdown: {fileID: 311177755}
   startLocationDropdown: {fileID: 1837534940}
+  qrScanner: {fileID: 135998542}
   distanceText: {fileID: 2043892599}
   remainingWaypointsText: {fileID: 1645443878}
   arNavigator: {fileID: 49079980}
@@ -4426,8 +4427,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 160, y: 30}
+  m_AnchoredPosition: {x: 8.8, y: -261.7}
+  m_SizeDelta: {x: 796.8, y: 725}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1953258827
 MonoBehaviour:
@@ -4453,10 +4454,10 @@ MonoBehaviour:
     m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
     m_FontSize: 14
     m_FontStyle: 0
-    m_BestFit: 0
+    m_BestFit: 1
     m_MinSize: 10
     m_MaxSize: 40
-    m_Alignment: 0
+    m_Alignment: 1
     m_AlignByGeometry: 0
     m_RichText: 1
     m_HorizontalOverflow: 0

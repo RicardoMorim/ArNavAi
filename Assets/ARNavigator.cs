@@ -25,8 +25,8 @@ public class ARNavigator : MonoBehaviour
 
     private List<GameObject> activeArrows = new List<GameObject>();
     private bool navigationActive = false;
-
     private string currentWaypointId = null; // Set by QR scan
+    private string lastDestinationId = null; // Store the last destination for path recalculation
 
     void Start()
     {
@@ -65,18 +65,41 @@ public class ARNavigator : MonoBehaviour
             return;
         }
         var path = FindPath(currentWaypointId, destinationId);
-        if (path.Count > 0)
+        if (path.Count > 1)
         {
             currentPath = path;
-            currentPathIndex = 0;
-            currentTarget = currentPath[0];
+            // If first node is current position, skip it
+            currentPathIndex = (path[0].id == currentWaypointId) ? 1 : 0;
+            currentTarget = currentPath[currentPathIndex];
             navigationActive = true;
             PlaceArrows();
             Debug.Log($"Navigation started to {destinationId}");
+            lastDestinationId = destinationId;
+        }
+        else if (path.Count == 1 && path[0].id == destinationId)
+        {
+            // Already at destination
+            currentPath.Clear();
+            currentTarget = null;
+            navigationActive = false;
+            Debug.Log("Already at destination.");
         }
         else
         {
             Debug.LogError($"No path found to {destinationId}");
+        }
+    }
+
+    public void RecalculatePathFromCurrent()
+    {
+        if (!string.IsNullOrEmpty(lastDestinationId))
+        {
+            Debug.Log($"Recalculating path from {currentWaypointId} to {lastDestinationId}");
+            StartNavigation(lastDestinationId);
+        }
+        else
+        {
+            Debug.LogWarning("No destination set for path recalculation.");
         }
     }
 
@@ -152,7 +175,7 @@ public class ARNavigator : MonoBehaviour
         activeArrows.Clear();
     }
 
-    // Public methods for UI integration
+    // Public properties for UI integration
     public bool IsNavigating => navigationActive;
     public WaypointGraphNode CurrentTarget => currentTarget;
     public int RemainingWaypoints => currentPath.Count - currentPathIndex - 1;
