@@ -32,6 +32,9 @@ public class NavigationUI : MonoBehaviour
     [SerializeField]
     private Dropdown destinationDropdown;
 
+    [SerializeField]
+    private Dropdown startLocationDropdown;
+
     [Header("Navigation Info")]
     [SerializeField]
     private Text distanceText;
@@ -62,7 +65,6 @@ public class NavigationUI : MonoBehaviour
     {
         LogToStatus("NavigationUI Start called");
 
-        // Get references if not assigned
         if (arNavigator == null)
         {
             arNavigator = FindFirstObjectByType<ARNavigator>();
@@ -76,11 +78,11 @@ public class NavigationUI : MonoBehaviour
         }
 
         PopulateDestinations();
+        PopulateStartLocations();
         SetupUI();
         SetUIState(UIState.MainMenu);
 
-        // Force population after MapManager has loaded
-        Invoke("PopulateDestinations", 1f); // Increased delay
+        Invoke("PopulateDestinations", 1f);
     }
 
     void Update()
@@ -90,7 +92,6 @@ public class NavigationUI : MonoBehaviour
 
     void SetupUI()
     {
-        // Setup button listeners
         if (startNavigationButton != null)
         {
             startNavigationButton.onClick.AddListener(() =>
@@ -109,18 +110,33 @@ public class NavigationUI : MonoBehaviour
             });
         }
 
-        // Initially hide navigation controls
+
+
         if (stopNavigationButton != null)
             stopNavigationButton.gameObject.SetActive(false);
     }
 
-    public void SetUIState(UIState state)
+    public void PopulateStartLocations()
+    {
+        if (startLocationDropdown == null || graphManager == null)
+            return;
+
+        startLocationDropdown.ClearOptions();
+        var options = new List<string>();
+        foreach (var node in graphManager.nodes)
+        {
+            options.Add(node.name);
+        }
+        startLocationDropdown.AddOptions(options);
+    }
+
+    void SetUIState(UIState state)
     {
         currentState = state;
-        mainMenuPanel.SetActive(state == UIState.MainMenu);
-        chooseLocationPanel.SetActive(state == UIState.ChooseLocation);
-        navigationPanel.SetActive(state == UIState.Navigating);
-
+        mainMenuPanel?.SetActive(state == UIState.MainMenu);
+        chooseLocationPanel?.SetActive(state == UIState.ChooseLocation);
+        navigationPanel?.SetActive(state == UIState.Navigating);
+    
         // Hide all panels by default
         if (navigationPanel != null)
             navigationPanel.SetActive(false);
@@ -128,27 +144,33 @@ public class NavigationUI : MonoBehaviour
             mainMenuPanel.SetActive(false);
         if (chooseLocationPanel != null)
             chooseLocationPanel.SetActive(false);
-
-        // Hide all buttons by default
+    
+        // Hide all buttons/dropdowns by default
         if (startNavigationButton != null)
             startNavigationButton.gameObject.SetActive(false);
         if (stopNavigationButton != null)
             stopNavigationButton.gameObject.SetActive(false);
         if (destinationDropdown != null)
             destinationDropdown.gameObject.SetActive(false);
-
+    
         switch (state)
         {
             case UIState.MainMenu:
+                PopulateStartLocations();
                 if (mainMenuPanel != null)
                     mainMenuPanel.SetActive(true);
                 break;
             case UIState.Scanning:
-                // No floor control panel needed
+                // Optionally show a scanning panel or status
                 break;
             case UIState.ChooseLocation:
                 if (chooseLocationPanel != null)
                     chooseLocationPanel.SetActive(true);
+                if (destinationDropdown != null)
+                    destinationDropdown.gameObject.SetActive(true);
+                if (startNavigationButton != null)
+                    startNavigationButton.gameObject.SetActive(true); // <-- Ensure button is visible
+                PopulateDestinations();
                 break;
             case UIState.Navigating:
                 if (navigationPanel != null)
@@ -163,10 +185,23 @@ public class NavigationUI : MonoBehaviour
                 break;
         }
     }
-
+    
     public void EnterChooseLocationMode()
     {
         SetUIState(UIState.ChooseLocation);
+        PopulateDestinations();
+    }
+
+    public void OnSetCurrentLocationClicked()
+    {
+        int idx = startLocationDropdown.value;
+        if (graphManager != null && idx >= 0 && idx < graphManager.nodes.Count)
+        {
+            var node = graphManager.nodes[idx];
+            arNavigator.SetCurrentWaypointByQRCode(node.qrCodeValue);
+            UpdateStatusText($"Current location set to {node.name}");
+            EnterChooseLocationMode();
+        }
     }
 
     public void PopulateDestinations()
@@ -184,6 +219,7 @@ public class NavigationUI : MonoBehaviour
             availableDestinations.Add(node);
         }
         destinationDropdown.AddOptions(options);
+        LogToStatus($"Populated destination dropdown with {options.Count} options.");
     }
 
     public void StartNavigation()
@@ -197,7 +233,6 @@ public class NavigationUI : MonoBehaviour
             WaypointGraphNode destination = availableDestinations[selectedIndex];
             arNavigator.StartNavigation(destination.id);
 
-            // UI state is now handled by SetUIState
             if (destinationDropdown != null)
                 destinationDropdown.interactable = false;
 
@@ -212,7 +247,6 @@ public class NavigationUI : MonoBehaviour
 
         arNavigator.StopNavigation();
 
-        // UI state is now handled by SetUIState
         if (destinationDropdown != null)
             destinationDropdown.interactable = true;
 
@@ -227,21 +261,18 @@ public class NavigationUI : MonoBehaviour
 
         if (arNavigator.IsNavigating)
         {
-            // Update distance
             if (distanceText != null)
             {
                 float distance = arNavigator.DistanceToTarget;
                 distanceText.text = $"Distance: {distance:F1}m";
             }
 
-            // Update remaining waypoints
             if (remainingWaypointsText != null)
             {
                 int remaining = arNavigator.RemainingWaypoints;
                 remainingWaypointsText.text = $"Waypoints left: {remaining}";
             }
 
-            // Update instruction
             if (instructionText != null && arNavigator.CurrentTarget != null)
             {
                 instructionText.text = $"Walk to: {arNavigator.CurrentTarget.id}";
@@ -270,7 +301,6 @@ public class NavigationUI : MonoBehaviour
     public void DebugNavigationUI()
     {
         LogToStatus("=== NavigationUI Debug ===");
-        // MapManager is obsolete, no longer needed
         LogToStatus($"ARNavigator assigned: {arNavigator != null}");
         LogToStatus($"Dropdown assigned: {destinationDropdown != null}");
 
@@ -295,10 +325,16 @@ public class NavigationUI : MonoBehaviour
     {
         SetUIState(UIState.Scanning);
         LogToStatus("Entered scanning mode - UI updated");
-        // Optionally trigger QRScanner to start scanning
-        var qrScanner = FindObjectOfType<QRScanner>();
+        var qrScanner = FindFirstObjectByType<QRScanner>();
         if (qrScanner != null)
+        {
+            LogToStatus("Starting QR scanning...");
             qrScanner.StartScanning();
+        }
+        else
+        {
+            LogToStatus("QRScanner not found!");
+        }
     }
 
     public void ExitScanningMode()
@@ -317,7 +353,6 @@ public class NavigationUI : MonoBehaviour
     {
         Vector3 arrowPos = from.position + Vector3.up * 1.5f;
         Vector3 direction = (to.position - from.position).normalized;
-        // Use arrowPrefab from ARNavigator if available
         if (arNavigator != null)
         {
             var prefabField = typeof(ARNavigator).GetField(
@@ -345,6 +380,5 @@ public class NavigationUI : MonoBehaviour
     {
         if (statusText != null)
             statusText.text += "\n" + message;
-        LogToStatus(message);
     }
 }

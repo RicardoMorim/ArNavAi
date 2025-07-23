@@ -11,6 +11,9 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/TestScene.unity
     guid: c8bb1b5f954e3b143ac6da7f6d803b8c
+  - enabled: 0
+    path: Assets/ArNavAI.unity
+    guid: d341da35dda5e0b429160d94aeb16d72
   m_configObjects:
     UnityEditor.XR.ARCore.ARCoreSettings: {fileID: 11400000, guid: 6ee72d15cf39dd748a13eac57397b9af,
       type: 2}
