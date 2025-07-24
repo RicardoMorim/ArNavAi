@@ -27,6 +27,7 @@ public class ARNavigator : MonoBehaviour
     private bool navigationActive = false;
     private string currentWaypointId = null; // Set by QR scan
     private string lastDestinationId = null; // Store the last destination for path recalculation
+    public string CurrentDestinationId => lastDestinationId;
 
     void Start()
     {

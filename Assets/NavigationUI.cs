@@ -96,24 +96,6 @@ public class NavigationUI : MonoBehaviour
 
     void SetupUI()
     {
-        if (startNavigationButton != null)
-        {
-            startNavigationButton.onClick.AddListener(() =>
-            {
-                StartNavigation();
-                SetUIState(UIState.Navigating);
-            });
-        }
-
-        if (stopNavigationButton != null)
-        {
-            stopNavigationButton.onClick.AddListener(() =>
-            {
-                StopNavigation();
-                SetUIState(UIState.MainMenu);
-            });
-        }
-
         if (stopNavigationButton != null)
             stopNavigationButton.gameObject.SetActive(false);
     }
@@ -238,6 +220,14 @@ public class NavigationUI : MonoBehaviour
             var destinationNode = availableDestinations[selectedIndex];
             arNavigator.StartNavigation(destinationNode.id);
             UpdateStatusText($"Navigation started to {destinationNode.name}");
+
+            SetUIState(UIState.Navigating);
+
+            if (qrScanner != null)
+            {
+                qrScanner.StartScanning();
+                LogToStatus("QR scanning started with navigation.");
+            }
         }
         else
         {
@@ -251,6 +241,15 @@ public class NavigationUI : MonoBehaviour
             return;
 
         arNavigator.StopNavigation();
+        UpdateStatusText("Navigation stopped");
+
+        SetUIState(UIState.MainMenu);
+
+        if (qrScanner != null)
+        {
+            qrScanner.StopScanning();
+            LogToStatus("QR scanning stopped with navigation.");
+        }
 
         if (destinationDropdown != null)
             destinationDropdown.interactable = true;
@@ -269,18 +268,31 @@ public class NavigationUI : MonoBehaviour
             if (distanceText != null)
             {
                 float distance = arNavigator.DistanceToTarget;
-                distanceText.text = $"Distance: {distance:F1}m";
+                if (distance > 0.1f)
+                    distanceText.text = $"Next waypoint: {distance:F1} meters away";
+                else
+                    distanceText.text = $"You are at the waypoint!";
             }
 
             if (remainingWaypointsText != null)
             {
                 int remaining = arNavigator.RemainingWaypoints;
-                remainingWaypointsText.text = $"Waypoints left: {remaining}";
+                if (remaining > 1)
+                    remainingWaypointsText.text = $"Waypoints remaining: {remaining}";
+                else if (remaining == 1)
+                    remainingWaypointsText.text = $"Final waypoint ahead!";
+                else
+                    remainingWaypointsText.text = $"You have arrived!";
             }
 
-            if (instructionText != null && arNavigator.CurrentTarget != null)
+            // Only show instruction if there are remaining waypoints
+            if (instructionText != null)
             {
-                instructionText.text = $"Walk to: {arNavigator.CurrentTarget.id}";
+                int remaining = arNavigator.RemainingWaypoints;
+                if (remaining > 0 && arNavigator.CurrentTarget != null)
+                    instructionText.text = $"Walk to: {arNavigator.CurrentTarget.id}";
+                else
+                    instructionText.text = "";
             }
         }
     }
@@ -332,7 +344,6 @@ public class NavigationUI : MonoBehaviour
         LogToStatus("Entered scanning mode - UI updated");
         if (qrScanner != null)
         {
-            qrScanner = FindFirstObjectByType<QRScanner>();
             LogToStatus("Starting QR scanning...");
             qrScanner.StartScanning();
         }

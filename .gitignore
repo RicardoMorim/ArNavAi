@@ -24,3 +24,5 @@ gradle-app.setting
 local.properties
 
 .env
+
+.plastic/

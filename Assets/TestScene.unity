@@ -1985,7 +1985,7 @@ GameObject:
   - component: {fileID: 907145047}
   - component: {fileID: 907145046}
   m_Layer: 5
-  m_Name: Button (Legacy)
+  m_Name: ConfirmLocationButton
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0

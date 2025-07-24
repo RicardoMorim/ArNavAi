@@ -159,23 +159,17 @@ public class QRScanner : MonoBehaviour
             arNavigator.SetCurrentWaypointByQRCode(node.qrCodeValue);
             navigationUI.UpdateStatusText($"QR scanned: {node.name}");
 
-            if (arNavigator.IsNavigating)
+            // Check if scanned QR is the destination
+            if (arNavigator.IsNavigating && arNavigator.CurrentDestinationId == node.id)
             {
-                if (
-                    arNavigator.CurrentTarget != null
-                    && arNavigator.CurrentTarget.id == node.id
-                    && arNavigator.RemainingWaypoints == 0
-                )
-                {
-                    arNavigator.StopNavigation();
-                    navigationUI.UpdateStatusText($"Arrived at destination: {node.name}");
-                    AppendResultLog("Arrived at destination: " + node.name);
-                }
-                else
-                {
-                    arNavigator.RecalculatePathFromCurrent();
-                    AppendResultLog("Recalculated path from: " + node.name);
-                }
+                arNavigator.StopNavigation();
+                navigationUI.UpdateStatusText($"Arrived at destination: {node.name}");
+                AppendResultLog("Arrived at destination: " + node.name);
+            }
+            else if (arNavigator.IsNavigating)
+            {
+                arNavigator.RecalculatePathFromCurrent();
+                AppendResultLog("Recalculated path from: " + node.name);
             }
             else
             {
