@@ -6,7 +6,7 @@ public class ARNavigator : MonoBehaviour
 {
     [Header("AR Navigation Configuration")]
     [SerializeField]
-    private GameObject arrowPrefab;
+    private RectTransform uiArrow;
 
     [SerializeField]
     private float arrowHeight = 1.5f;
@@ -37,9 +37,9 @@ public class ARNavigator : MonoBehaviour
 
     void Update()
     {
-        if (navigationActive && currentPath.Count > 0)
+        if (navigationActive && currentPath.Count > 0 && currentTarget != null)
         {
-            UpdateArrowPositions();
+            UpdateUIArrow();
         }
     }
 
@@ -73,9 +73,9 @@ public class ARNavigator : MonoBehaviour
             currentPathIndex = (path[0].id == currentWaypointId) ? 1 : 0;
             currentTarget = currentPath[currentPathIndex];
             navigationActive = true;
-            PlaceArrows();
             Debug.Log($"Navigation started to {destinationId}");
             lastDestinationId = destinationId;
+            ClearArrows();
         }
         else if (path.Count == 1 && path[0].id == destinationId)
         {
@@ -107,10 +107,15 @@ public class ARNavigator : MonoBehaviour
     public void StopNavigation()
     {
         navigationActive = false;
-        ClearArrows();
         currentPath.Clear();
         currentTarget = null;
-        Debug.Log("Navigation stopped");
+
+        // Destroy all arrows
+        foreach (var arrow in activeArrows)
+        {
+            Destroy(arrow);
+        }
+        activeArrows.Clear();
     }
 
     List<WaypointGraphNode> FindPath(string startId, string endId)
@@ -144,26 +149,24 @@ public class ARNavigator : MonoBehaviour
         return new List<WaypointGraphNode>();
     }
 
-    void PlaceArrows()
+    public void UpdateUIArrow()
     {
-        ClearArrows();
-        if (currentPath.Count < 2)
+        if (uiArrow == null || currentTarget == null)
             return;
-        int arrowsToPlace = Mathf.Min(maxArrows, currentPath.Count - 1 - currentPathIndex);
-        for (int i = 0; i < arrowsToPlace; i++)
-        {
-            var from = currentPath[currentPathIndex + i];
-            var to = currentPath[currentPathIndex + i + 1];
-            Vector3 arrowPos = from.position + Vector3.up * arrowHeight;
-            Vector3 direction = (to.position - from.position).normalized;
-            var arrowObj = Instantiate(arrowPrefab, arrowPos, Quaternion.LookRotation(direction));
-            activeArrows.Add(arrowObj);
-        }
-    }
 
-    void UpdateArrowPositions()
-    {
-        // Optionally update arrow visuals if needed
+        // Get direction to target in world space
+        Vector3 toTarget = currentTarget.position - Camera.main.transform.position;
+        toTarget.y = 0;
+
+        // Get user's forward direction
+        Vector3 userForward = Camera.main.transform.forward;
+        userForward.y = 0;
+
+        // Calculate angle between user's forward and direction to target
+        float angle = Vector3.SignedAngle(userForward, toTarget, Vector3.up);
+
+        // Rotate the UI arrow (z axis for UI)
+        uiArrow.localEulerAngles = new Vector3(0, 0, -angle);
     }
 
     void ClearArrows()
