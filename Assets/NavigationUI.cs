@@ -32,9 +32,6 @@ public class NavigationUI : MonoBehaviour
     [SerializeField]
     private Dropdown destinationDropdown;
 
-    [SerializeField]
-    private Dropdown startLocationDropdown;
-
     [Header("QR Scanner")]
     [SerializeField]
     private QRScanner qrScanner;
@@ -69,24 +66,30 @@ public class NavigationUI : MonoBehaviour
     {
         LogToStatus("NavigationUI Start called");
 
+        // Auto-find dependencies if not assigned
         if (arNavigator == null)
-        {
             arNavigator = FindFirstObjectByType<ARNavigator>();
-            LogToStatus($"Auto-found ARNavigator: {arNavigator != null}");
-        }
 
         if (graphManager == null)
-        {
             graphManager = FindFirstObjectByType<WaypointGraphManager>();
-            LogToStatus($"Auto-found WaypointGraphManager: {graphManager != null}");
+
+        if (qrScanner == null)
+            qrScanner = FindFirstObjectByType<QRScanner>();
+
+        // Subscribe to events
+        if (qrScanner != null)
+            qrScanner.OnQRCodeScanned += HandleQRCodeScanned;
+
+        if (arNavigator != null)
+        {
+            arNavigator.OnNavigationStarted += HandleNavigationStarted;
+            arNavigator.OnNavigationStopped += HandleNavigationStopped;
         }
 
+        // Initialize UI
         PopulateDestinations();
-        PopulateStartLocations();
-        SetupUI();
-        SetUIState(UIState.MainMenu);
-
-        Invoke("PopulateDestinations", 1f);
+        SetUIState(UIState.Scanning);
+        qrScanner?.StartScanning();
     }
 
     void Update()
@@ -102,16 +105,15 @@ public class NavigationUI : MonoBehaviour
 
     public void PopulateStartLocations()
     {
-        if (startLocationDropdown == null || graphManager == null)
+        // This method does not populate the dropdown. It simply populates the available positions so that the user can scan a QR code and be validated
+        if (graphManager == null)
             return;
 
-        startLocationDropdown.ClearOptions();
         var options = new List<string>();
         foreach (var node in graphManager.nodes)
         {
             options.Add(node.name);
         }
-        startLocationDropdown.AddOptions(options);
     }
 
     void SetUIState(UIState state)
@@ -174,18 +176,6 @@ public class NavigationUI : MonoBehaviour
     {
         SetUIState(UIState.ChooseLocation);
         PopulateDestinations();
-    }
-
-    public void OnSetCurrentLocationClicked()
-    {
-        int idx = startLocationDropdown.value;
-        if (graphManager != null && idx >= 0 && idx < graphManager.nodes.Count)
-        {
-            var node = graphManager.nodes[idx];
-            arNavigator.SetCurrentWaypointByQRCode(node.qrCodeValue);
-            UpdateStatusText($"Current location set to {node.name}");
-            EnterChooseLocationMode();
-        }
     }
 
     public void PopulateDestinations()
@@ -390,6 +380,45 @@ public class NavigationUI : MonoBehaviour
                 }
             }
         }
+    }
+
+    void OnDestroy()
+    {
+        // Unsubscribe from events
+        if (qrScanner != null)
+            qrScanner.OnQRCodeScanned -= HandleQRCodeScanned;
+
+        if (arNavigator != null)
+        {
+            arNavigator.OnNavigationStarted -= HandleNavigationStarted;
+            arNavigator.OnNavigationStopped -= HandleNavigationStopped;
+        }
+    }
+
+    System.Collections.IEnumerator DelayedTransition()
+    {
+        yield return new WaitForSeconds(0.5f);
+        SetUIState(UIState.ChooseLocation);
+        qrScanner.StopScanning();
+    }
+
+    void HandleQRCodeScanned(string qrValue)
+    {
+        StartCoroutine(DelayedTransition());
+    }
+
+    void HandleNavigationStarted()
+    {
+        // Update UI for navigation state
+        SetUIState(UIState.Navigating);
+        qrScanner?.StartScanning(); // Resume scanning for updates
+    }
+
+    void HandleNavigationStopped()
+    {
+        // Revert to scanning state
+        SetUIState(UIState.Scanning);
+        qrScanner?.StartScanning();
     }
 
     void LogToStatus(string message)

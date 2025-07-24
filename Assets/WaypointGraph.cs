@@ -7,8 +7,13 @@ namespace WaypointNameSpace
     public class WaypointConnection
     {
         public string toWaypointId;
-        public float cost;
-        public Vector3 direction;
+        public float distance;
+        public float angleFromNorth; // 0°=North, 90°=East, etc.
+
+        [System.NonSerialized]
+        public Vector3 direction; // Will be calculated at runtime
+        public bool IsVertical =>
+            Mathf.Approximately(direction.y, 1f) || Mathf.Approximately(direction.y, -1f);
     }
 
     [System.Serializable]
@@ -20,5 +25,10 @@ namespace WaypointNameSpace
         public List<WaypointConnection> connections = new List<WaypointConnection>();
         public string name;
         public string description;
+
+        public WaypointConnection GetConnectionTo(string waypointId)
+        {
+            return connections.Find(c => c.toWaypointId == waypointId);
+        }
     }
 }

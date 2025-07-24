@@ -6,40 +6,56 @@ public class ARNavigator : MonoBehaviour
 {
     [Header("AR Navigation Configuration")]
     [SerializeField]
-    private RectTransform uiArrow;
+    private ARArrow arrowPrefab;
 
     [SerializeField]
     private float arrowHeight = 1.5f;
 
     [SerializeField]
-    private int maxArrows = 5;
+    private Color floorChangeColor = Color.magenta;
 
     [Header("Navigation State")]
-    private List<WaypointGraphNode> currentPath = new List<WaypointGraphNode>();
+    private List<WaypointGraphNode> currentPath = new();
     private int currentPathIndex = 0;
     private WaypointGraphNode currentTarget;
+    private ARArrow mainArrow;
 
     [Header("Graph Reference")]
     [SerializeField]
     private WaypointGraphManager graphManager;
-
-    private List<GameObject> activeArrows = new List<GameObject>();
+    private readonly List<ARArrow> activeArrows = new();
     private bool navigationActive = false;
-    private string currentWaypointId = null; // Set by QR scan
-    private string lastDestinationId = null; // Store the last destination for path recalculation
+    private string currentWaypointId;
+    private string lastDestinationId;
+
+    // Sensor fields
+    private readonly Quaternion initialCompassHeading;
+    private readonly bool hasInitialHeading = false;
+    private readonly float? _referenceCompassHeading = null;
+
+    // Coordinate mapping
+    private Vector3 arSpaceOffset = Vector3.zero;
+    private bool hasEstablishedOrigin = false;
+
     public string CurrentDestinationId => lastDestinationId;
+    public System.Action OnNavigationStarted;
+    public System.Action OnNavigationStopped;
 
     void Start()
     {
         if (graphManager == null)
             graphManager = FindFirstObjectByType<WaypointGraphManager>();
+
+        // Enable compass and location services
+        Input.compass.enabled = true;
+        Input.location.Start();
     }
 
     void Update()
     {
-        if (navigationActive && currentPath.Count > 0 && currentTarget != null)
+        if (navigationActive && mainArrow != null)
         {
-            UpdateUIArrow();
+            UpdateNavigationArrow();
         }
     }
 
@@ -49,6 +65,14 @@ public class ARNavigator : MonoBehaviour
         var node = graphManager.GetNodeByQRCode(qrValue);
         if (node != null)
         {
+            // Establish coordinate mapping on first QR scan
+            if (!hasEstablishedOrigin)
+            {
+                arSpaceOffset = Camera.main.transform.position - node.position;
+                hasEstablishedOrigin = true;
+                Debug.Log($"Coordinate origin set with offset: {arSpaceOffset}");
+            }
+
             currentWaypointId = node.id;
             Debug.Log($"Current position set to waypoint {node.id} via QR code.");
         }
@@ -65,29 +89,29 @@ public class ARNavigator : MonoBehaviour
             Debug.LogError("GraphManager not found or current position not set!");
             return;
         }
+
         var path = FindPath(currentWaypointId, destinationId);
         if (path.Count > 1)
         {
             currentPath = path;
-            // If first node is current position, skip it
             currentPathIndex = (path[0].id == currentWaypointId) ? 1 : 0;
             currentTarget = currentPath[currentPathIndex];
             navigationActive = true;
             Debug.Log($"Navigation started to {destinationId}");
             lastDestinationId = destinationId;
             ClearArrows();
+
+            // Create single navigation arrow
+            mainArrow = Instantiate(arrowPrefab);
+            activeArrows.Add(mainArrow);
+
+            // Trigger event
+            OnNavigationStarted?.Invoke();
         }
         else if (path.Count == 1 && path[0].id == destinationId)
         {
-            // Already at destination
-            currentPath.Clear();
-            currentTarget = null;
-            navigationActive = false;
             Debug.Log("Already at destination.");
-        }
-        else
-        {
-            Debug.LogError($"No path found to {destinationId}");
+            navigationActive = false;
         }
     }
 
@@ -109,13 +133,10 @@ public class ARNavigator : MonoBehaviour
         navigationActive = false;
         currentPath.Clear();
         currentTarget = null;
+        ClearArrows();
 
-        // Destroy all arrows
-        foreach (var arrow in activeArrows)
-        {
-            Destroy(arrow);
-        }
-        activeArrows.Clear();
+        // Trigger event
+        OnNavigationStopped?.Invoke();
     }
 
     List<WaypointGraphNode> FindPath(string startId, string endId)
@@ -129,7 +150,7 @@ public class ARNavigator : MonoBehaviour
         while (queue.Count > 0)
         {
             var path = queue.Dequeue();
-            var last = path[path.Count - 1];
+            var last = path[^1]; // Simplified indexing
             if (last.id == endId)
                 return path;
             visited.Add(last.id);
@@ -149,24 +170,42 @@ public class ARNavigator : MonoBehaviour
         return new List<WaypointGraphNode>();
     }
 
-    public void UpdateUIArrow()
+    void UpdateNavigationArrow()
     {
-        if (uiArrow == null || currentTarget == null)
+        if (currentPath.Count <= currentPathIndex + 1)
             return;
 
-        // Get direction to target in world space
-        Vector3 toTarget = currentTarget.position - Camera.main.transform.position;
-        toTarget.y = 0;
+        var connection = currentPath[currentPathIndex]
+            .GetConnectionTo(currentPath[currentPathIndex + 1].id);
+        if (connection == null)
+            return;
 
-        // Get user's forward direction
-        Vector3 userForward = Camera.main.transform.forward;
-        userForward.y = 0;
+        if (connection.IsVertical)
+        {
+            bool goingUp = connection.direction.y > 0;
+            mainArrow.SetVertical(goingUp, floorChangeColor);
+            mainArrow.transform.SetPositionAndRotation(
+                Camera.main.transform.position + Vector3.up * arrowHeight,
+                Quaternion.Euler(goingUp ? -90f : 90f, 0, 0)
+            );
+        }
+        else
+        {
+            mainArrow.SetVertical(false, Color.cyan);
+            float arrowAngle = (connection.angleFromNorth - Input.compass.magneticHeading) % 360f;
+            mainArrow.transform.SetPositionAndRotation(
+                Camera.main.transform.position + Vector3.up * arrowHeight,
+                Quaternion.Euler(0, arrowAngle, 0)
+            );
+        }
+    }
 
-        // Calculate angle between user's forward and direction to target
-        float angle = Vector3.SignedAngle(userForward, toTarget, Vector3.up);
-
-        // Rotate the UI arrow (z axis for UI)
-        uiArrow.localEulerAngles = new Vector3(0, 0, -angle);
+    float GetCurrentConnectionAngle()
+    {
+        // Gets the angle of the current path segment (0=north, 90=east, etc)
+        Vector3 dir =
+            currentPath[currentPathIndex + 1].position - currentPath[currentPathIndex].position;
+        return Vector3.SignedAngle(Vector3.forward, dir.normalized, Vector3.up);
     }
 
     void ClearArrows()
@@ -177,14 +216,21 @@ public class ARNavigator : MonoBehaviour
                 Destroy(arrow);
         }
         activeArrows.Clear();
+        mainArrow = null;
     }
 
-    // Public properties for UI integration
     public bool IsNavigating => navigationActive;
     public WaypointGraphNode CurrentTarget => currentTarget;
     public int RemainingWaypoints => currentPath.Count - currentPathIndex - 1;
     public float DistanceToTarget =>
         currentTarget != null && currentPath.Count > currentPathIndex + 1
-            ? Vector3.Distance(currentTarget.position, currentPath[currentPathIndex + 1].position)
+            ? Vector3.Distance(
+                hasEstablishedOrigin
+                    ? currentTarget.position + arSpaceOffset
+                    : currentTarget.position,
+                hasEstablishedOrigin
+                    ? currentPath[currentPathIndex + 1].position + arSpaceOffset
+                    : currentPath[currentPathIndex + 1].position
+            )
             : 0f;
 }

@@ -4,95 +4,67 @@ using WaypointNameSpace;
 
 public class WaypointGraphManager : MonoBehaviour
 {
-    public List<WaypointGraphNode> nodes = new List<WaypointGraphNode>();
+    public List<WaypointGraphNode> nodes = new();
+    public const float UP_ANGLE = -999f;
+    public const float DOWN_ANGLE = 999f;
 
     void Awake()
     {
         nodes.Clear();
 
-        // Graph created: 
-
         /**
         Floor 1:                      Floor 2:
 
-        [Entrance]---5---[Hall]---5---[Office]
+        [Entrance]---5m N---[Hall]---5m N---[Office]
                         |
-                        5
-                    [Stairs1]
+                    5m E
+                   [Stairs1]
                         |
-                        3.5
-                    [Landing]---5---[Meeting Room]
+                   3.5m U
+                   [Landing]---5m N---[Meeting Room]
                         |           /
-                        5         7
-                    [Kitchen]-----/
+                    5m W         7m SW
+                   [Kitchen]-----/
         **/
 
-        // --- Robust test graph setup ---
-        // Floor 1
-        var entrance = CreateWaypoint(
-            "A",
-            "QR_A",
-            new Vector3(0, 0, 0),
-            "Entrance",
-            "Main entrance"
-        );
-        var hall = CreateWaypoint("B", "QR_B", new Vector3(5, 0, 0), "Hall", "Main hall");
-        var office = CreateWaypoint("C", "QR_C", new Vector3(10, 0, 0), "Office", "Office room");
-        var stairs1 = CreateWaypoint(
-            "D",
-            "QR_D",
-            new Vector3(5, 0, 5),
-            "Stairs1",
-            "Stairs to Floor 2"
-        );
-
-        // Floor 2
+        // Create waypoints (positions no longer matter for navigation)
+        var entrance = CreateWaypoint("A", "QR_A", Vector3.zero, "Entrance", "Main entrance");
+        var hall = CreateWaypoint("B", "QR_B", Vector3.zero, "Hall", "Main hall");
+        var office = CreateWaypoint("C", "QR_C", Vector3.zero, "Office", "Office room");
+        var stairs1 = CreateWaypoint("D", "QR_D", Vector3.zero, "Stairs1", "Stairs to Floor 2");
         var landing = CreateWaypoint(
             "E",
             "QR_E",
-            new Vector3(5, 3, 5),
+            Vector3.zero,
             "Landing",
             "Stairs landing Floor 2"
         );
-        var meeting = CreateWaypoint(
-            "F",
-            "QR_F",
-            new Vector3(10, 3, 5),
-            "Meeting Room",
-            "Meeting room"
-        );
-        var kitchen = CreateWaypoint("G", "QR_G", new Vector3(0, 3, 5), "Kitchen", "Kitchen area");
+        var meeting = CreateWaypoint("F", "QR_F", Vector3.zero, "Meeting Room", "Meeting room");
+        var kitchen = CreateWaypoint("G", "QR_G", Vector3.zero, "Kitchen", "Kitchen area");
 
-        // Connections Floor 1
-        AddConnection(entrance, hall, 5f);
-        AddConnection(hall, entrance, 5f);
-        AddConnection(hall, office, 5f);
-        AddConnection(office, hall, 5f);
-        AddConnection(hall, stairs1, 5f);
-        AddConnection(stairs1, hall, 5f);
+        // Floor 1 Connections (North=0°, East=90°)
+        AddConnection(entrance, hall, 5f, 0f); // N
+        AddConnection(hall, entrance, 5f, 180f); // S
+        AddConnection(hall, office, 5f, 0f); // N
+        AddConnection(office, hall, 5f, 180f); // S
+        AddConnection(hall, stairs1, 5f, 90f); // E
+        AddConnection(stairs1, hall, 5f, 270f); // W
 
-        // Stairs connection
-        AddConnection(stairs1, landing, 3.5f);
-        AddConnection(landing, stairs1, 3.5f);
+        // Stairs (Up=Y-axis)
+        AddConnection(stairs1, landing, 3.5f, UP_ANGLE); // Up is encoded as East (90°) but will be handled specially
+        AddConnection(landing, stairs1, 3.5f, DOWN_ANGLE); // Down is West (270°)
 
-        // Connections Floor 2
-        AddConnection(landing, meeting, 5f);
-        AddConnection(meeting, landing, 5f);
-        AddConnection(landing, kitchen, 5f);
-        AddConnection(kitchen, landing, 5f);
+        // Floor 2 Connections
+        AddConnection(landing, meeting, 5f, 0f); // N
+        AddConnection(meeting, landing, 5f, 180f); // S
+        AddConnection(landing, kitchen, 5f, 270f); // W
+        AddConnection(kitchen, landing, 5f, 90f); // E
 
-        // Branching path Floor 2
-        AddConnection(meeting, kitchen, 7f);
-        AddConnection(kitchen, meeting, 7f);
+        // Branching path
+        AddConnection(meeting, kitchen, 7f, 225f); // SW
+        AddConnection(kitchen, meeting, 7f, 45f); // NE
 
-        // Add all nodes
-        nodes.Add(entrance);
-        nodes.Add(hall);
-        nodes.Add(office);
-        nodes.Add(stairs1);
-        nodes.Add(landing);
-        nodes.Add(meeting);
-        nodes.Add(kitchen);
+        nodes.AddRange(new[] { entrance, hall, office, stairs1, landing, meeting, kitchen });
     }
 
     WaypointGraphNode CreateWaypoint(
@@ -107,20 +79,42 @@ public class WaypointGraphManager : MonoBehaviour
         {
             id = id,
             qrCodeValue = qrCodeValue,
-            position = position,
+            position = position, // Position only used for debugging now
             name = name,
             description = description,
         };
     }
 
-    void AddConnection(WaypointGraphNode from, WaypointGraphNode to, float cost)
+    void AddConnection(
+        WaypointGraphNode from,
+        WaypointGraphNode to,
+        float distance,
+        float angleDegrees
+    )
     {
+        Vector3 dir;
+
+        // Handle special vertical cases
+        if (Mathf.Approximately(angleDegrees, UP_ANGLE))
+        {
+            dir = Vector3.up;
+        }
+        else if (Mathf.Approximately(angleDegrees, DOWN_ANGLE))
+        {
+            dir = Vector3.down;
+        }
+        else // Normal horizontal movement
+        {
+            dir = Quaternion.Euler(0, angleDegrees, 0) * Vector3.forward;
+        }
+
         from.connections.Add(
             new WaypointConnection
             {
                 toWaypointId = to.id,
-                cost = cost,
-                direction = (to.position - from.position).normalized,
+                distance = distance,
+                angleFromNorth = angleDegrees,
+                direction = dir,
             }
         );
     }

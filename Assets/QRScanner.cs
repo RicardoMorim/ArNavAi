@@ -34,6 +34,8 @@ public class QRScanner : MonoBehaviour
     private bool isProcessing = false;
     private ZXing.BarcodeReader barcodeReader = new ZXing.BarcodeReader();
 
+    public System.Action<string> OnQRCodeScanned;
+
     void Start()
     {
         if (arCamera == null)
@@ -62,7 +64,6 @@ public class QRScanner : MonoBehaviour
     public void StopScanning()
     {
         isScanning = false;
-        navigationUI.ExitScanningMode();
         AppendResultLog("QRScanner: StopScanning called");
     }
 
@@ -151,35 +152,17 @@ public class QRScanner : MonoBehaviour
 
     void ProcessQRResult(string qrText)
     {
-        AppendResultLog("Processing QR: " + qrText);
-
         var node = graphManager.GetNodeByQRCode(qrText);
         if (node != null)
         {
-            arNavigator.SetCurrentWaypointByQRCode(node.qrCodeValue);
-            navigationUI.UpdateStatusText($"QR scanned: {node.name}");
+            AppendResultLog($"Valid QR: {qrText}");
+            arNavigator.SetCurrentWaypointByQRCode(qrText);
 
-            // Check if scanned QR is the destination
-            if (arNavigator.IsNavigating && arNavigator.CurrentDestinationId == node.id)
-            {
-                arNavigator.StopNavigation();
-                navigationUI.UpdateStatusText($"Arrived at destination: {node.name}");
-                AppendResultLog("Arrived at destination: " + node.name);
-            }
-            else if (arNavigator.IsNavigating)
-            {
-                arNavigator.RecalculatePathFromCurrent();
-                AppendResultLog("Recalculated path from: " + node.name);
-            }
-            else
-            {
-                AppendResultLog("Position updated to: " + node.name);
-            }
+            OnQRCodeScanned?.Invoke(qrText);
         }
         else
         {
-            navigationUI.UpdateStatusText($"No waypoint found for QR: {qrText}");
-            AppendResultLog("No waypoint found for QR: " + qrText);
+            AppendResultLog($"Invalid QR: {qrText}");
         }
     }
 

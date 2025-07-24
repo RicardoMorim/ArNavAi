@@ -15,6 +15,9 @@ public class ARArrow : MonoBehaviour
     [SerializeField]
     private Color arrowColor = Color.blue;
 
+    [SerializeField]
+    private MeshRenderer arrowRenderer;
+
     [Header("Animation")]
     [SerializeField]
     private bool enablePulsing = true;
@@ -22,13 +25,20 @@ public class ARArrow : MonoBehaviour
     [SerializeField]
     private bool enableGlowing = true;
 
-    private Renderer arrowRenderer;
     private Vector3 baseScale;
     private Material arrowMaterial;
 
+    [Header("Visual Feedback")]
+    [SerializeField]
+    private Color normalColor = Color.cyan;
+
+    [SerializeField]
+    private Color verticalColor = Color.magenta;
+
+    private MaterialPropertyBlock _propBlock;
+
     void Start()
     {
-        arrowRenderer = GetComponent<Renderer>();
         baseScale = transform.localScale;
 
         if (arrowRenderer == null)
@@ -121,5 +131,17 @@ public class ARArrow : MonoBehaviour
     {
         gameObject.SetActive(active);
         Debug.Log($"ARArrow: SetActive({active}) called for {gameObject.name}");
+    }
+
+    void Awake()
+    {
+        _propBlock = new MaterialPropertyBlock();
+    }
+
+    public void SetVertical(bool isUp, Color color)
+    {
+        arrowRenderer.GetPropertyBlock(_propBlock);
+        _propBlock.SetColor("_Color", color);
+        arrowRenderer.SetPropertyBlock(_propBlock);
     }
 }
