@@ -180,23 +180,31 @@ public class ARNavigator : MonoBehaviour
         if (connection == null)
             return;
 
+        // Position at bottom center of screen, 1.5m in front of camera
+        Vector3 screenPosition = new Vector3(0.5f, 0.1f, 1.5f);
+        Vector3 worldPosition = Camera.main.ViewportToWorldPoint(screenPosition);
+        mainArrow.transform.position = worldPosition;
+
         if (connection.IsVertical)
         {
             bool goingUp = connection.direction.y > 0;
             mainArrow.SetVertical(goingUp, floorChangeColor);
-            mainArrow.transform.SetPositionAndRotation(
-                Camera.main.transform.position + Vector3.up * arrowHeight,
-                Quaternion.Euler(goingUp ? -90f : 90f, 0, 0)
-            );
+            mainArrow.transform.rotation = Quaternion.Euler(goingUp ? -90f : 90f, 0, 0);
         }
         else
         {
             mainArrow.SetVertical(false, Color.cyan);
-            float arrowAngle = (connection.angleFromNorth - Input.compass.magneticHeading) % 360f;
-            mainArrow.transform.SetPositionAndRotation(
-                Camera.main.transform.position + Vector3.up * arrowHeight,
-                Quaternion.Euler(0, arrowAngle, 0)
-            );
+
+            Vector3 targetPosition = hasEstablishedOrigin
+                ? currentPath[currentPathIndex + 1].position + arSpaceOffset
+                : currentPath[currentPathIndex + 1].position;
+
+            // Get direction from camera to target
+            Vector3 direction = targetPosition - Camera.main.transform.position;
+            direction.y = 0; // Keep horizontal
+
+            // Rotate arrow to face target while staying screen-aligned
+            mainArrow.transform.rotation = Quaternion.LookRotation(direction);
         }
     }
 
