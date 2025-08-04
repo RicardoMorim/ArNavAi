@@ -43,7 +43,7 @@ public class WaypointGraphManager : MonoBehaviour
         var kitchen = CreateWaypoint("G", "QR_G", Vector3.zero, "Kitchen", "Kitchen area");
 
         // Floor 1 Connections (North=0°, East=90°)
-        AddConnection(entrance, hall, 5f, 0f); // N
+        AddConnection(entrance, hall, 5f, 270f); // W
         AddConnection(hall, entrance, 5f, 180f); // S
         AddConnection(hall, office, 5f, 0f); // N
         AddConnection(office, hall, 5f, 180f); // S
@@ -65,6 +65,22 @@ public class WaypointGraphManager : MonoBehaviour
         AddConnection(kitchen, meeting, 7f, 45f); // NE
 
         nodes.AddRange(new[] { entrance, hall, office, stairs1, landing, meeting, kitchen });
+
+        foreach (var node in nodes)
+        {
+            foreach (var connection in node.connections)
+            {
+                if (!connection.IsVertical)
+                {
+                    float radians = connection.angleFromNorth * Mathf.Deg2Rad;
+                    connection.direction = new Vector3(
+                        Mathf.Sin(radians),
+                        0,
+                        Mathf.Cos(radians)
+                    ).normalized;
+                }
+            }
+        }
     }
 
     WaypointGraphNode CreateWaypoint(
@@ -93,17 +109,15 @@ public class WaypointGraphManager : MonoBehaviour
     )
     {
         Vector3 dir;
-
-        // Handle special vertical cases
-        if (Mathf.Approximately(angleDegrees, UP_ANGLE))
+        if (angleDegrees == UP_ANGLE)
         {
             dir = Vector3.up;
         }
-        else if (Mathf.Approximately(angleDegrees, DOWN_ANGLE))
+        else if (angleDegrees == DOWN_ANGLE)
         {
             dir = Vector3.down;
         }
-        else // Normal horizontal movement
+        else
         {
             dir = Quaternion.Euler(0, angleDegrees, 0) * Vector3.forward;
         }
@@ -114,7 +128,7 @@ public class WaypointGraphManager : MonoBehaviour
                 toWaypointId = to.id,
                 distance = distance,
                 angleFromNorth = angleDegrees,
-                direction = dir,
+                direction = dir.normalized,
             }
         );
     }

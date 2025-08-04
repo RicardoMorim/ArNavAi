@@ -1,164 +1,507 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Android;
+using UnityEngine.UI;
 using WaypointNameSpace;
 
 public class ARNavigator : MonoBehaviour
 {
-    [Header("AR Navigation Configuration")]
+    [Header("Debug UI")]
+    [SerializeField]
+    private Text debugText;
+
+    [SerializeField]
+    private bool showDebugInfo = true;
+
+    [Header("AR Arrow")]
     [SerializeField]
     private ARArrow arrowPrefab;
 
     [SerializeField]
-    private float arrowHeight = 1.5f;
-
-    [SerializeField]
-    private Color floorChangeColor = Color.magenta;
-
-    [Header("Navigation State")]
-    private List<WaypointGraphNode> currentPath = new();
-    private int currentPathIndex = 0;
-    private WaypointGraphNode currentTarget;
-    private ARArrow mainArrow;
+    private float arrowDistance = 1.5f;
 
     [Header("Graph Reference")]
     [SerializeField]
     private WaypointGraphManager graphManager;
-    private readonly List<ARArrow> activeArrows = new();
-    private bool navigationActive = false;
+
+    [Header("Compass Settings")]
+    [SerializeField]
+    private float compassTimeout = 15f;
+
+    [SerializeField]
+    private float compassStabilityTime = 3f;
+
+    // Navigation State
     private string currentWaypointId;
-    private string lastDestinationId;
+    private string destinationId;
+    private bool isNavigating = false;
+    private ARArrow activeArrow;
 
-    // Sensor fields
-    private readonly Quaternion initialCompassHeading;
-    private readonly bool hasInitialHeading = false;
-    private readonly float? _referenceCompassHeading = null;
+    // Compass State
+    private bool compassInitialized = false;
+    private bool compassWorking = false;
+    private float compassInitStartTime;
 
-    // Coordinate mapping
-    private Vector3 arSpaceOffset = Vector3.zero;
-    private bool hasEstablishedOrigin = false;
-
-    public string CurrentDestinationId => lastDestinationId;
+    // Events
     public System.Action OnNavigationStarted;
     public System.Action OnNavigationStopped;
+    public System.Action<bool> OnCompassStateChanged;
+
+    // Properties
+    public bool IsNavigating => isNavigating;
+    public bool IsCompassWorking => compassWorking;
+    public string CurrentWaypointId => currentWaypointId;
+    public string DestinationId => destinationId;
 
     void Start()
     {
         if (graphManager == null)
             graphManager = FindFirstObjectByType<WaypointGraphManager>();
 
-        // Enable compass and location services
-        Input.compass.enabled = true;
-        Input.location.Start();
+        StartCompassInitialization();
+        LogDebug("ARNavigator started");
     }
 
     void Update()
     {
-        if (navigationActive && mainArrow != null)
+        UpdateCompassState();
+
+        if (isNavigating && activeArrow != null)
         {
-            UpdateNavigationArrow();
+            UpdateArrowPosition();
         }
     }
 
-    // Called by QRScanner when a QR code is scanned
-    public void SetCurrentWaypointByQRCode(string qrValue)
-    {
-        var node = graphManager.GetNodeByQRCode(qrValue);
-        if (node != null)
-        {
-            // Establish coordinate mapping on first QR scan
-            if (!hasEstablishedOrigin)
-            {
-                arSpaceOffset = Camera.main.transform.position - node.position;
-                hasEstablishedOrigin = true;
-                Debug.Log($"Coordinate origin set with offset: {arSpaceOffset}");
-            }
+    #region Compass Management
 
-            currentWaypointId = node.id;
-            Debug.Log($"Current position set to waypoint {node.id} via QR code.");
-        }
-        else
+    void StartCompassInitialization()
+    {
+#if UNITY_ANDROID
+        if (!Permission.HasUserAuthorizedPermission(Permission.FineLocation))
         {
-            Debug.LogWarning($"No waypoint found for QR code: {qrValue}");
+            LogDebug("Requesting location permission...");
+            Permission.RequestUserPermission(Permission.FineLocation);
+            StartCoroutine(WaitForLocationPermission());
+            return;
         }
+#endif
+        InitializeCompass();
     }
 
-    public void StartNavigation(string destinationId)
+    System.Collections.IEnumerator WaitForLocationPermission()
     {
-        if (graphManager == null || string.IsNullOrEmpty(currentWaypointId))
+        yield return new WaitUntil(() =>
+            Permission.HasUserAuthorizedPermission(Permission.FineLocation)
+        );
+        LogDebug("Location permission granted");
+        InitializeCompass();
+    }
+
+    void InitializeCompass()
+    {
+        LogDebug("Initializing compass...");
+
+        if (!Input.location.isEnabledByUser)
         {
-            Debug.LogError("GraphManager not found or current position not set!");
+            LogDebug("Location services disabled by user");
+            SetCompassState(false);
             return;
         }
 
-        var path = FindPath(currentWaypointId, destinationId);
-        if (path.Count > 1)
+        Input.location.Start();
+        Input.compass.enabled = true;
+        compassInitStartTime = Time.time;
+        compassInitialized = true;
+    }
+
+    void UpdateCompassState()
+    {
+        if (!compassInitialized)
+            return;
+
+        // Check for timeout
+        if (!compassWorking && Time.time - compassInitStartTime > compassTimeout)
         {
-            currentPath = path;
-            currentPathIndex = (path[0].id == currentWaypointId) ? 1 : 0;
-            currentTarget = currentPath[currentPathIndex];
-            navigationActive = true;
-            Debug.Log($"Navigation started to {destinationId}");
-            lastDestinationId = destinationId;
-            ClearArrows();
-
-            // Create single navigation arrow
-            mainArrow = Instantiate(arrowPrefab);
-            activeArrows.Add(mainArrow);
-
-            // Trigger event
-            OnNavigationStarted?.Invoke();
+            LogDebug("Compass initialization timeout");
+            SetCompassState(false);
+            return;
         }
-        else if (path.Count == 1 && path[0].id == destinationId)
+
+        // Check if compass is working
+        if (Input.compass.enabled && !Mathf.Approximately(Input.compass.trueHeading, 0f))
         {
-            Debug.Log("Already at destination.");
-            navigationActive = false;
+            if (!compassWorking)
+            {
+                // Wait for stability before confirming it's working
+                if (Time.time - compassInitStartTime > compassStabilityTime)
+                {
+                    LogDebug($"Compass working! True heading: {Input.compass.trueHeading:F1}°");
+                    SetCompassState(true);
+                }
+            }
         }
     }
 
-    public void RecalculatePathFromCurrent()
+    void SetCompassState(bool working)
     {
-        if (!string.IsNullOrEmpty(lastDestinationId))
+        if (compassWorking != working)
         {
-            Debug.Log($"Recalculating path from {currentWaypointId} to {lastDestinationId}");
-            StartNavigation(lastDestinationId);
+            compassWorking = working;
+            LogDebug($"Compass state changed: {(working ? "Working" : "Not working")}");
+            OnCompassStateChanged?.Invoke(working);
+        }
+    }
+
+    #endregion
+
+    #region Navigation Control
+
+    public void SetCurrentWaypoint(string qrValue)
+    {
+        LogDebug($"SetCurrentWaypoint called with QR: {qrValue}");
+
+        var node = graphManager.GetNodeByQRCode(qrValue);
+        if (node == null)
+        {
+            LogDebug($"QR code not found: {qrValue}");
+            return;
+        }
+
+        string previousWaypoint = currentWaypointId;
+        currentWaypointId = node.id;
+        LogDebug($"Current waypoint changed: {previousWaypoint} → {node.id} ({node.name})");
+
+        // If we're navigating, update the arrow for the new current position
+        if (isNavigating && !string.IsNullOrEmpty(destinationId))
+        {
+            LogDebug("Already navigating - updating arrow from new position");
+            UpdateNavigationFromCurrentPosition();
         }
         else
         {
-            Debug.LogWarning("No destination set for path recalculation.");
+            LogDebug("Not currently navigating - waypoint set for future navigation");
         }
+    }
+
+    public void StartNavigation(string targetDestinationId)
+    {
+        LogDebug($"StartNavigation called with destination: {targetDestinationId}");
+
+        if (string.IsNullOrEmpty(currentWaypointId))
+        {
+            LogDebug("Error: No current waypoint set");
+            return;
+        }
+
+        if (currentWaypointId == targetDestinationId)
+        {
+            LogDebug("Already at destination");
+            return;
+        }
+
+        destinationId = targetDestinationId;
+        isNavigating = true;
+
+        LogDebug($"Starting navigation: {currentWaypointId} → {destinationId}");
+
+        UpdateNavigationFromCurrentPosition();
+        OnNavigationStarted?.Invoke();
+        LogDebug("Navigation started successfully");
     }
 
     public void StopNavigation()
     {
-        navigationActive = false;
-        currentPath.Clear();
-        currentTarget = null;
-        ClearArrows();
+        LogDebug("Navigation stopped");
 
-        // Trigger event
+        isNavigating = false;
+        destinationId = null;
+
+        DestroyActiveArrow();
         OnNavigationStopped?.Invoke();
     }
+
+    void UpdateNavigationFromCurrentPosition()
+    {
+        if (
+            !isNavigating
+            || string.IsNullOrEmpty(currentWaypointId)
+            || string.IsNullOrEmpty(destinationId)
+        )
+            return;
+
+        // Check if we've reached the destination
+        if (currentWaypointId == destinationId)
+        {
+            LogDebug("Destination reached!");
+            StopNavigation();
+            return;
+        }
+
+        // Find the next waypoint in the path
+        var nextConnection = GetNextConnectionToDestination();
+        if (nextConnection == null)
+        {
+            LogDebug("No path to destination found");
+            StopNavigation();
+            return;
+        }
+
+        // Create or update arrow
+        CreateOrUpdateArrow(nextConnection);
+    }
+
+    WaypointConnection GetNextConnectionToDestination()
+    {
+        var currentNode = graphManager.GetNodeById(currentWaypointId);
+        if (currentNode == null)
+            return null;
+
+        // Simple approach: find direct connection to destination
+        var directConnection = currentNode.GetConnectionTo(destinationId);
+        if (directConnection != null)
+        {
+            LogDebug($"Direct connection found to {destinationId}");
+            return directConnection;
+        }
+
+        // If no direct connection, find the first connection in a path to destination
+        var path = FindPath(currentWaypointId, destinationId);
+        if (path.Count > 1)
+        {
+            string nextWaypointId = path[1].id;
+            var connection = currentNode.GetConnectionTo(nextWaypointId);
+            LogDebug($"Next waypoint in path: {nextWaypointId}");
+            return connection;
+        }
+
+        return null;
+    }
+
+    void CreateOrUpdateArrow(WaypointConnection connection)
+    {
+        LogDebug(
+            $"CreateOrUpdateArrow called. Connection: {connection?.toWaypointId}, Angle: {connection?.angleFromNorth}"
+        );
+
+        // Check if prefab is assigned
+        if (arrowPrefab == null)
+        {
+            LogDebug("ERROR: arrowPrefab is null! Cannot create arrow.");
+            return;
+        }
+
+        // Create arrow if it doesn't exist
+        if (activeArrow == null)
+        {
+            LogDebug("Creating new arrow...");
+            activeArrow = Instantiate(arrowPrefab);
+
+            if (activeArrow == null)
+            {
+                LogDebug("ERROR: Failed to instantiate arrow!");
+                return;
+            }
+
+            activeArrow.SetActive(true);
+
+            LogDebug($"Arrow created successfully. GameObject: {activeArrow.gameObject.name}");
+        }
+        else
+        {
+            LogDebug("Updating existing arrow");
+        }
+
+        // Position arrow in front of camera
+        UpdateArrowPosition();
+        LogDebug($"Arrow positioned at: {activeArrow.transform.position}");
+
+        // ... (parte anterior do método, incluindo o if (connection.IsVertical) ... )
+
+        if (connection.IsVertical) // Mantém a lógica existente para conexões verticais
+        {
+            bool isGoingUp = Mathf.Approximately(
+                connection.angleFromNorth,
+                WaypointGraphManager.UP_ANGLE
+            );
+            Color verticalColor = isGoingUp ? Color.green : Color.red;
+            activeArrow.SetVertical(isGoingUp, verticalColor);
+            LogDebug($"Vertical arrow: {(isGoingUp ? "UP" : "DOWN")}");
+        }
+        else // Atualiza a lógica para conexões horizontais
+        {
+            LogDebug(
+                $"Setting horizontal arrow for connection to {connection.toWaypointId} with angle {connection.angleFromNorth}°"
+            );
+
+            // 1. Calcular a direção absoluta do mundo com base no angleFromNorth fixo
+            Vector3 targetWorldDirection = CalculateWorldDirection(connection.angleFromNorth); // Usa a NOVA função
+
+            // 2. Aplicar a rotação ao objeto da seta para que ela aponte nessa direção absoluta.
+            // Quaternion.LookRotation faz isso automaticamente, considerando a orientação do objeto pai (câmera).
+            // O 'up' vector é Vector3.up para evitar rotação indesejada.
+            if (
+                Vector3.Angle(targetWorldDirection, Vector3.up) > 5f
+                && Vector3.Angle(targetWorldDirection, Vector3.down) > 5f
+            )
+            {
+                // A seta aponta para a direção calculada no espaço mundial.
+                // Como a seta segue a câmera, esta rotação fará com que ela sempre aponte
+                // para a direção correta em relação ao mundo real (se o compass estiver funcionando).
+                activeArrow.transform.rotation = Quaternion.LookRotation(
+                    targetWorldDirection,
+                    Vector3.up
+                );
+                LogDebug(
+                    $"Horizontal arrow rotated to point towards world direction: ({targetWorldDirection.x:F3}, {targetWorldDirection.y:F3}, {targetWorldDirection.z:F3})"
+                );
+            }
+            else
+            {
+                // Caso improvável para conexões não verticais, mas adicionado para robustez.
+                LogDebug(
+                    "[CreateOrUpdateArrow] Unexpected: Calculated horizontal direction is nearly vertical. Skipping rotation update for horizontal arrow."
+                );
+                // Opcionalmente, esconder ou tratar de forma diferente
+            }
+        }
+
+        activeArrow.SetActive(true);
+        LogDebug(
+            $"Arrow activated. Active in hierarchy: {activeArrow.gameObject.activeInHierarchy}"
+        );
+    } // Fim do método CreateOrUpdateArrow
+
+    // Calculates the absolute world-space direction vector based on a compass bearing from True North.
+    // targetBearing: The compass bearing (0-360 degrees, clockwise from North) to convert.
+    // Returns: A normalized Vector3 representing the direction in world space (Y component is 0).
+    Vector3 CalculateWorldDirection(float targetBearing)
+    {
+        if (!compassWorking)
+        {
+            LogDebug(
+                "Warning: Compass not working, using camera forward for world direction calculation context, but returning absolute direction based on targetBearing."
+            );
+            // Note: Even if compass isn't working, we still calculate the *absolute* direction
+            // from the fixed targetBearing. The compass state is used elsewhere (e.g., in SetVertical)
+            // or for fallback UI behavior, but not for corrupting this calculation.
+            // If you truly want camera forward when compass is broken, handle that logic
+            // at the point where the rotation is applied (e.g., in CreateOrUpdateArrow).
+        }
+
+        // Ensure the angle is within the standard [0, 360) range
+        float normalizedAngle = ((targetBearing % 360f) + 360f) % 360f;
+
+        // Convert the compass bearing (degrees) to radians for trigonometric functions
+        float angleRad = normalizedAngle * Mathf.Deg2Rad;
+
+        // In Unity's coordinate system (X=East, Z=North):
+        // - Cos(angle) gives the Z component (North/South)
+        // - Sin(angle) gives the X component (East/West)
+        Vector3 direction = new Vector3(Mathf.Sin(angleRad), 0f, Mathf.Cos(angleRad)).normalized;
+
+        LogDebug(
+            $"[CalculateWorldDirection] Target Bearing: {targetBearing:F2}°, Normalized: {normalizedAngle:F2}°, "
+                + $"Radians: {angleRad:F3}, World Direction Vector: ({direction.x:F3}, {direction.y:F3}, {direction.z:F3})"
+        );
+
+        return direction;
+    }
+
+    Vector3 CalculateArrowDirection(float targetBearing)
+    {
+        if (!compassWorking)
+        {
+            return Camera.main.transform.forward;
+        }
+
+        float currentHeading = Input.compass.trueHeading;
+        float relativeAngle = (targetBearing - currentHeading + 360f) % 360f;
+
+        // Convert to radians
+        float angleRad = relativeAngle * Mathf.Deg2Rad;
+
+        // Create direction vector (relative to device)
+        Vector3 direction = new Vector3(Mathf.Sin(angleRad), 0f, Mathf.Cos(angleRad)).normalized;
+
+        Debug.Log(
+            $"Target: {targetBearing}°, Current: {currentHeading}°, Relative: {relativeAngle}°"
+        );
+        return direction;
+    }
+
+    void UpdateArrowPosition()
+    {
+        if (activeArrow == null)
+            return;
+
+        Vector3 safePosition = CalculateSafePosition();
+        activeArrow.transform.position = safePosition;
+    }
+
+    Vector3 CalculateSafePosition()
+    {
+        // Position arrow 1.5 meters in front of camera, slightly down (bottom of screen)
+        Vector3 basePos = Camera.main.ViewportToWorldPoint(new Vector3(0.5f, 0.3f, arrowDistance));
+
+        // Check for obstacles and adjust position if needed
+        if (
+            Physics.Raycast(
+                Camera.main.transform.position,
+                basePos - Camera.main.transform.position,
+                out RaycastHit hit,
+                arrowDistance + 0.5f
+            )
+        )
+        {
+            return hit.point + Vector3.up * 0.3f;
+        }
+
+        return basePos;
+    }
+
+    void DestroyActiveArrow()
+    {
+        if (activeArrow != null)
+        {
+            Destroy(activeArrow.gameObject);
+            activeArrow = null;
+            LogDebug("Arrow destroyed");
+        }
+    }
+
+    #endregion
+
+    #region Pathfinding
 
     List<WaypointGraphNode> FindPath(string startId, string endId)
     {
         var visited = new HashSet<string>();
         var queue = new Queue<List<WaypointGraphNode>>();
+
         var startNode = graphManager.GetNodeById(startId);
         if (startNode == null)
             return new List<WaypointGraphNode>();
+
         queue.Enqueue(new List<WaypointGraphNode> { startNode });
+
         while (queue.Count > 0)
         {
             var path = queue.Dequeue();
-            var last = path[^1]; // Simplified indexing
-            if (last.id == endId)
+            var lastNode = path[path.Count - 1];
+
+            if (lastNode.id == endId)
                 return path;
-            visited.Add(last.id);
-            foreach (var conn in last.connections)
+
+            if (visited.Contains(lastNode.id))
+                continue;
+
+            visited.Add(lastNode.id);
+
+            foreach (var connection in lastNode.connections)
             {
-                if (!visited.Contains(conn.toWaypointId))
+                if (!visited.Contains(connection.toWaypointId))
                 {
-                    var nextNode = graphManager.GetNodeById(conn.toWaypointId);
+                    var nextNode = graphManager.GetNodeById(connection.toWaypointId);
                     if (nextNode != null)
                     {
                         var newPath = new List<WaypointGraphNode>(path) { nextNode };
@@ -167,78 +510,87 @@ public class ARNavigator : MonoBehaviour
                 }
             }
         }
+
         return new List<WaypointGraphNode>();
     }
 
-    void UpdateNavigationArrow()
+    #endregion
+
+    #region Debug & Testing
+
+    void LogDebug(string message)
     {
-        if (currentPath.Count <= currentPathIndex + 1)
+        if (!showDebugInfo)
             return;
 
-        var connection = currentPath[currentPathIndex]
-            .GetConnectionTo(currentPath[currentPathIndex + 1].id);
-        if (connection == null)
-            return;
+        Debug.Log($"[ARNavigator] {message}");
 
-        // Position at bottom center of screen, 1.5m in front of camera
-        Vector3 screenPosition = new Vector3(0.5f, 0.1f, 1.5f);
-        Vector3 worldPosition = Camera.main.ViewportToWorldPoint(screenPosition);
-        mainArrow.transform.position = worldPosition;
-
-        if (connection.IsVertical)
+        if (debugText != null)
         {
-            bool goingUp = connection.direction.y > 0;
-            mainArrow.SetVertical(goingUp, floorChangeColor);
-            mainArrow.transform.rotation = Quaternion.Euler(goingUp ? -90f : 90f, 0, 0);
-        }
-        else
-        {
-            mainArrow.SetVertical(false, Color.cyan);
+            string timestamp = System.DateTime.Now.ToString("HH:mm:ss");
+            string newLine = $"[{timestamp}] {message}";
 
-            Vector3 targetPosition = hasEstablishedOrigin
-                ? currentPath[currentPathIndex + 1].position + arSpaceOffset
-                : currentPath[currentPathIndex + 1].position;
+            // Keep only last 8 lines
+            string[] lines = debugText.text.Split('\n');
+            var recentLines = new List<string> { newLine };
 
-            // Get direction from camera to target
-            Vector3 direction = targetPosition - Camera.main.transform.position;
-            direction.y = 0; // Keep horizontal
+            for (int i = 0; i < Mathf.Min(7, lines.Length); i++)
+            {
+                if (!string.IsNullOrEmpty(lines[i]))
+                    recentLines.Add(lines[i]);
+            }
 
-            // Rotate arrow to face target while staying screen-aligned
-            mainArrow.transform.rotation = Quaternion.LookRotation(direction);
+            debugText.text = string.Join("\n", recentLines);
         }
     }
 
-    float GetCurrentConnectionAngle()
+    public void TestCompassReading()
     {
-        // Gets the angle of the current path segment (0=north, 90=east, etc)
-        Vector3 dir =
-            currentPath[currentPathIndex + 1].position - currentPath[currentPathIndex].position;
-        return Vector3.SignedAngle(Vector3.forward, dir.normalized, Vector3.up);
+        LogDebug("=== COMPASS TEST ===");
+        LogDebug($"Enabled: {Input.compass.enabled}");
+        LogDebug($"True heading: {Input.compass.trueHeading:F1}°");
+        LogDebug($"Magnetic heading: {Input.compass.magneticHeading:F1}°");
+        LogDebug($"Accuracy: {Input.compass.headingAccuracy:F1}°");
+        LogDebug($"Location status: {Input.location.status}");
+        LogDebug($"Compass working: {compassWorking}");
     }
 
-    void ClearArrows()
+    public void TestNavigation(string fromId, string toId)
     {
-        foreach (var arrow in activeArrows)
-        {
-            if (arrow != null)
-                Destroy(arrow);
-        }
-        activeArrows.Clear();
-        mainArrow = null;
+        LogDebug($"=== TEST NAVIGATION {fromId} → {toId} ===");
+        currentWaypointId = fromId;
+        StartNavigation(toId);
     }
 
-    public bool IsNavigating => navigationActive;
-    public WaypointGraphNode CurrentTarget => currentTarget;
-    public int RemainingWaypoints => currentPath.Count - currentPathIndex - 1;
-    public float DistanceToTarget =>
-        currentTarget != null && currentPath.Count > currentPathIndex + 1
-            ? Vector3.Distance(
-                hasEstablishedOrigin
-                    ? currentTarget.position + arSpaceOffset
-                    : currentTarget.position,
-                hasEstablishedOrigin
-                    ? currentPath[currentPathIndex + 1].position + arSpaceOffset
-                    : currentPath[currentPathIndex + 1].position
-            )
-            : 0f;
+    [ContextMenu("Debug Navigation State")]
+    public void DebugNavigationState()
+    {
+        LogDebug("=== NAVIGATION DEBUG STATE ===");
+        LogDebug($"Current waypoint: {currentWaypointId}");
+        LogDebug($"Destination: {destinationId}");
+        LogDebug($"Is navigating: {isNavigating}");
+        LogDebug($"Arrow prefab assigned: {arrowPrefab != null}");
+        LogDebug($"Active arrow exists: {activeArrow != null}");
+
+        if (activeArrow != null)
+        {
+            LogDebug($"Arrow position: {activeArrow.transform.position}");
+            LogDebug($"Arrow active: {activeArrow.gameObject.activeSelf}");
+            LogDebug($"Arrow in hierarchy: {activeArrow.gameObject.activeInHierarchy}");
+        }
+
+        LogDebug($"Graph manager assigned: {graphManager != null}");
+        if (graphManager != null)
+        {
+            LogDebug($"Total nodes in graph: {graphManager.nodes?.Count ?? 0}");
+        }
+
+        LogDebug($"Compass working: {compassWorking}");
+        if (compassWorking)
+        {
+            LogDebug($"True heading: {Input.compass.trueHeading:F1}°");
+        }
+    }
+
+    #endregion
 }

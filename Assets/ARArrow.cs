@@ -1,147 +1,180 @@
 using UnityEngine;
+using UnityEngine.UI;
 
 public class ARArrow : MonoBehaviour
 {
-    [Header("Arrow Configuration")]
-    [SerializeField]
-    private float pulseSpeed = 2f;
+    [Header("UI References")]
+    public GameObject arrowObject;
+    public Text debugText;
 
-    [SerializeField]
-    private float minScale = 0.8f;
+    [Header("Settings")]
+    public float arrowHeightOffset = 1.5f;
+    public float updateInterval = 0.1f;
 
-    [SerializeField]
-    private float maxScale = 1.2f;
-
-    [SerializeField]
-    private Color arrowColor = Color.blue;
-
-    [SerializeField]
-    private MeshRenderer arrowRenderer;
-
-    [Header("Animation")]
-    [SerializeField]
-    private bool enablePulsing = true;
-
-    [SerializeField]
-    private bool enableGlowing = true;
-
-    private Vector3 baseScale;
-    private Material arrowMaterial;
-
-    [Header("Visual Feedback")]
-    [SerializeField]
-    private Color normalColor = Color.cyan;
-
-    [SerializeField]
-    private Color verticalColor = Color.magenta;
-
-    private MaterialPropertyBlock _propBlock;
+    private Transform target;
+    private Vector3 targetDirection = Vector3.zero;
+    private bool isVertical = false;
+    private bool isPointingUp = false;
+    private Color arrowColor = Color.white;
+    private float lastUpdateTime;
+    private bool isCompassInitialized = false;
 
     void Start()
     {
-        baseScale = transform.localScale;
+        if (arrowObject == null)
+        {
+            arrowObject = gameObject;
+        }
+        gameObject.SetActive(false);
 
-        if (arrowRenderer == null)
-        {
-            Debug.LogError($"ARArrow: No Renderer found on {gameObject.name}");
-        }
+        // Rely on ARNavigator for compass initialization
+        StartCoroutine(WaitForCompassInitialization());
+    }
 
-        // Create material instance for this arrow
-        if (arrowRenderer != null)
+    System.Collections.IEnumerator WaitForCompassInitialization()
+    {
+        float timeout = Time.time + 30f; // 30 second timeout
+        while (
+            (!Input.compass.enabled || Mathf.Approximately(Input.compass.magneticHeading, 0f))
+            && Time.time < timeout
+        )
         {
-            arrowMaterial = arrowRenderer.material;
-            if (arrowMaterial == null)
-            {
-                Debug.LogError($"ARArrow: No Material found on Renderer for {gameObject.name}");
-            }
-            else
-            {
-                arrowMaterial.color = arrowColor;
-                Debug.Log($"ARArrow: Material color set to {arrowColor} for {gameObject.name}");
-            }
+            yield return new WaitForSeconds(1f);
         }
-        else
-        {
-            Debug.LogError($"ARArrow: Renderer is null on Start for {gameObject.name}");
-        }
+        isCompassInitialized = Time.time < timeout;
+        Debug.Log(isCompassInitialized ? "Compass ready" : "Compass init timeout");
     }
 
     void Update()
     {
-        if (enablePulsing)
+        if (!isCompassInitialized)
+            return;
+
+        if (Time.time - lastUpdateTime < updateInterval)
+            return;
+
+        lastUpdateTime = Time.time;
+
+        if (target != null)
         {
-            AnimatePulsing();
+            UpdateArrowDirection();
         }
-
-        if (enableGlowing)
+        else if (targetDirection != Vector3.zero || isVertical)
         {
-            AnimateGlowing();
-        }
-    }
-
-    // Debug helper to check arrow status
-    public void DebugArrowStatus()
-    {
-        Debug.Log(
-            $"ARArrow Debug: name={gameObject.name}, active={gameObject.activeSelf}, color={arrowColor}, material={(arrowMaterial != null ? arrowMaterial.name : "null")}"
-        );
-        // Added new line for Windows compatibility
-    }
-
-    void AnimatePulsing()
-    {
-        float pulse = Mathf.Lerp(minScale, maxScale, (Mathf.Sin(Time.time * pulseSpeed) + 1f) / 2f);
-        transform.localScale = baseScale * pulse;
-    }
-
-    void AnimateGlowing()
-    {
-        if (arrowMaterial != null)
-        {
-            float glow = Mathf.Lerp(0.5f, 1f, (Mathf.Sin(Time.time * pulseSpeed * 1.5f) + 1f) / 2f);
-            Color glowColor = arrowColor * glow;
-            arrowMaterial.color = glowColor;
+            UpdateArrowFromStoredState();
         }
     }
 
-    public void SetDirection(Vector3 direction)
-    {
-        transform.rotation = Quaternion.LookRotation(direction);
-        Debug.Log($"ARArrow: SetDirection called with {direction} for {gameObject.name}");
-    }
-
-    public void SetColor(Color color)
-    {
-        arrowColor = color;
-        if (arrowMaterial != null)
-        {
-            arrowMaterial.color = color;
-            Debug.Log($"ARArrow: SetColor applied {color} to material for {gameObject.name}");
-        }
-        else
-        {
-            Debug.LogWarning(
-                $"ARArrow: SetColor called but arrowMaterial is null for {gameObject.name}\r\n"
-            );
-            // Added new line for Windows compatibility
-        }
-    }
-
+    // Method for showing/hiding the arrow
     public void SetActive(bool active)
     {
         gameObject.SetActive(active);
-        Debug.Log($"ARArrow: SetActive({active}) called for {gameObject.name}");
     }
 
-    void Awake()
+    // Set target for navigation
+    public void SetTarget(Transform newTarget)
     {
-        _propBlock = new MaterialPropertyBlock();
+        target = newTarget;
+        targetDirection = Vector3.zero;
+        isVertical = false;
+        gameObject.SetActive(newTarget != null);
     }
 
-    public void SetVertical(bool isUp, Color color)
+    // Set direction for manual pointing
+    public void SetDirection(Vector3 direction)
     {
-        arrowRenderer.GetPropertyBlock(_propBlock);
-        _propBlock.SetColor("_Color", color);
-        arrowRenderer.SetPropertyBlock(_propBlock);
+        target = null;
+        targetDirection = direction.normalized;
+        isVertical = false;
+        gameObject.SetActive(true);
+    }
+
+    // Set vertical pointing (with color parameter)
+    public void SetVertical(bool pointingUp, Color color)
+    {
+        target = null;
+        targetDirection = Vector3.zero;
+        isVertical = true;
+        isPointingUp = pointingUp;
+        arrowColor = color;
+        gameObject.SetActive(true);
+
+        // Apply color if renderer exists
+        if (arrowObject.TryGetComponent(out Renderer renderer))
+        {
+            renderer.material.color = color;
+        }
+    }
+
+    private void UpdateArrowDirection()
+    {
+        if (target == null)
+            return;
+
+        Vector3 directionToTarget = target.position - transform.position;
+        // Add vertical handling for stairs
+        if (Mathf.Abs(directionToTarget.y) > 0.5f)
+        {
+            isVertical = true;
+            isPointingUp = directionToTarget.y > 0;
+            arrowColor = (isPointingUp) ? Color.green : Color.red;
+        }
+        else
+        {
+            isVertical = false;
+        }
+
+        UpdateArrowWithDirection(directionToTarget);
+    }
+
+    private void UpdateArrowFromStoredState()
+    {
+        if (isVertical)
+        {
+            PointVertically(isPointingUp);
+        }
+        else if (targetDirection != Vector3.zero)
+        {
+            UpdateArrowWithDirection(targetDirection);
+        }
+    }
+
+    private void UpdateArrowWithDirection(Vector3 directionToTarget)
+    {
+        // Directly use the provided direction without compass calculations
+        if (directionToTarget.sqrMagnitude < 0.01f)
+            return;
+
+        Quaternion targetRotation = Quaternion.LookRotation(directionToTarget);
+        arrowObject.transform.rotation = Quaternion.Lerp(
+            arrowObject.transform.rotation,
+            targetRotation,
+            Time.deltaTime * 5f
+        );
+
+        if (debugText != null)
+        {
+            debugText.text = $"Direction: {directionToTarget:F2}";
+        }
+    }
+
+    private void PointVertically(bool pointingUp)
+    {
+        if (pointingUp)
+        {
+            arrowObject.transform.rotation = Quaternion.Euler(-90, 0, 0);
+        }
+        else
+        {
+            arrowObject.transform.rotation = Quaternion.Euler(90, 0, 0);
+        }
+    }
+
+    public void OnDestroy()
+    {
+        if (Input.compass.enabled)
+        {
+            Input.compass.enabled = false;
+        }
     }
 }

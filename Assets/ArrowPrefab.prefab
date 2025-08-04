@@ -123,9 +123,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 192e0caec5cc3764797b0ee54283393e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  pulseSpeed: 2
-  minScale: 0.8
-  maxScale: 1.2
-  arrowColor: {r: 0, g: 0, b: 1, a: 1}
-  enablePulsing: 1
-  enableGlowing: 1
+  arrowObject: {fileID: 919132149155446097, guid: 76f4d76ccc3a35847a7411260856000c,
+    type: 3}
+  debugText: {fileID: 0}
+  arrowHeightOffset: 1.5
+  updateInterval: 0.1

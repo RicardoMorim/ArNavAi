@@ -255,35 +255,7 @@ public class NavigationUI : MonoBehaviour
 
         if (arNavigator.IsNavigating)
         {
-            if (distanceText != null)
-            {
-                float distance = arNavigator.DistanceToTarget;
-                if (distance > 0.1f)
-                    distanceText.text = $"Next waypoint: {distance:F1} meters away";
-                else
-                    distanceText.text = $"You are at the waypoint!";
-            }
-
-            if (remainingWaypointsText != null)
-            {
-                int remaining = arNavigator.RemainingWaypoints;
-                if (remaining > 1)
-                    remainingWaypointsText.text = $"Waypoints remaining: {remaining}";
-                else if (remaining == 1)
-                    remainingWaypointsText.text = $"Final waypoint ahead!";
-                else
-                    remainingWaypointsText.text = $"You have arrived!";
-            }
-
-            // Only show instruction if there are remaining waypoints
-            if (instructionText != null)
-            {
-                int remaining = arNavigator.RemainingWaypoints;
-                if (remaining > 0 && arNavigator.CurrentTarget != null)
-                    instructionText.text = $"Walk to: {arNavigator.CurrentTarget.id}";
-                else
-                    instructionText.text = "";
-            }
+            // TODO: Update distance and remaining waypoints texts
         }
     }
 
@@ -404,7 +376,15 @@ public class NavigationUI : MonoBehaviour
 
     void HandleQRCodeScanned(string qrValue)
     {
-        StartCoroutine(DelayedTransition());
+        if (currentState != UIState.Navigating)
+        {
+            StartCoroutine(DelayedTransition());
+        }
+        else
+        {
+            // Just update position without changing UI state
+            arNavigator.SetCurrentWaypoint(qrValue);
+        }
     }
 
     void HandleNavigationStarted()

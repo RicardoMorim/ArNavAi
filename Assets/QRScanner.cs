@@ -1,8 +1,7 @@
 using System.Collections;
 using UnityEngine;
+using UnityEngine.Android;
 using UnityEngine.UI;
-using WaypointNameSpace;
-using ZXing;
 
 public class QRScanner : MonoBehaviour
 {
@@ -38,6 +37,29 @@ public class QRScanner : MonoBehaviour
 
     void Start()
     {
+#if UNITY_ANDROID
+        if (!Permission.HasUserAuthorizedPermission(Permission.Camera))
+        {
+            Permission.RequestUserPermission(Permission.Camera);
+        }
+        if (!Permission.HasUserAuthorizedPermission(Permission.FineLocation))
+        {
+            Permission.RequestUserPermission(Permission.FineLocation);
+        }
+#endif
+
+        // ADDITION: Track permission request status
+        bool PERMISSION_CAMERA_GRANTED = Permission.HasUserAuthorizedPermission(Permission.Camera);
+        bool PERMISSION_LOCATION_GRANTED = Permission.HasUserAuthorizedPermission(
+            Permission.FineLocation
+        );
+        resultText.text = string.Format(
+            "Permissions: Camera={0}, Location={1}",
+            PERMISSION_CAMERA_GRANTED,
+            PERMISSION_LOCATION_GRANTED
+        );
+
+
         if (arCamera == null)
             arCamera = Camera.main;
         if (graphManager == null)
@@ -156,7 +178,7 @@ public class QRScanner : MonoBehaviour
         if (node != null)
         {
             AppendResultLog($"Valid QR: {qrText}");
-            arNavigator.SetCurrentWaypointByQRCode(qrText);
+            arNavigator.SetCurrentWaypoint(qrText);
 
             OnQRCodeScanned?.Invoke(qrText);
         }

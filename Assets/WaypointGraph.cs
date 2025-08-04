@@ -13,7 +13,8 @@ namespace WaypointNameSpace
         [System.NonSerialized]
         public Vector3 direction; // Will be calculated at runtime
         public bool IsVertical =>
-            Mathf.Approximately(direction.y, 1f) || Mathf.Approximately(direction.y, -1f);
+            Mathf.Approximately(angleFromNorth, WaypointGraphManager.UP_ANGLE)
+            || Mathf.Approximately(angleFromNorth, WaypointGraphManager.DOWN_ANGLE);
     }
 
     [System.Serializable]

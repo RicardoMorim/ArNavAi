@@ -1,0 +1,37 @@
+allprojects {
+    buildscript {
+        repositories {**ARTIFACTORYREPOSITORY**
+            google()
+            mavenCentral()
+        }
+    }
+
+    repositories {**ARTIFACTORYREPOSITORY**
+        google()
+        mavenCentral()
+        flatDir {
+            dirs "${project(':unityLibrary').projectDir}/libs"
+        }
+    }
+}
+
+task clean(type: Delete) {
+    delete rootProject.buildDir
+}
+
+// Add these required configurations
+subprojects {
+    afterEvaluate { project ->
+        if (project.name == 'launcher') {
+            android {
+                compileSdkVersion 33
+                buildToolsVersion '34.0.0'
+                
+                defaultConfig {
+                    minSdkVersion 26
+                    targetSdkVersion 33
+                }
+            }
+        }
+    }
+}
