@@ -315,38 +315,59 @@ public class ARNavigator : MonoBehaviour
         UpdateArrowPosition();
         LogDebug($"Arrow positioned at: {activeArrow.transform.position}");
 
-        // ... (parte anterior do método, incluindo o if (connection.IsVertical) ... )
-
-        if (connection.IsVertical) // Mantém a lógica existente para conexões verticais
+        if (connection.IsVertical) // Handle Vertical Connections
         {
             bool isGoingUp = Mathf.Approximately(
                 connection.angleFromNorth,
                 WaypointGraphManager.UP_ANGLE
             );
             Color verticalColor = isGoingUp ? Color.green : Color.red;
+
+            // --- CORRECTED: Set explicit world rotation for up/down ---
+            // Assumes arrow's default 'forward' is Z+, and we want to align Z+ with World Y+ or Y-.
+            if (isGoingUp)
+            {
+                // Rotate -90 degrees around the X-axis to make Z+ point towards World Y+
+                activeArrow.transform.rotation = Quaternion.Euler(0f, 0f, -90f);
+                LogDebug("Vertical arrow set to point UP (World Y+)");
+            }
+            else
+            {
+                // Rotate +90 degrees around the X-axis to make Z+ point towards World Y-
+                activeArrow.transform.rotation = Quaternion.Euler(0f, 0f, 90f);
+                LogDebug("Vertical arrow set to point DOWN (World Y-)");
+            }
+            // --- END OF CORRECTION ---
+
+            // Apply color and set vertical state (optional, for consistency with ARArrow's internal logic if needed)
+            // Calling SetVertical AFTER setting rotation ensures flags are set, color is applied,
+            // but it shouldn't override the rotation we just set.
             activeArrow.SetVertical(isGoingUp, verticalColor);
-            LogDebug($"Vertical arrow: {(isGoingUp ? "UP" : "DOWN")}");
+            LogDebug($"Vertical arrow configured: {(isGoingUp ? "UP" : "DOWN")}");
         }
-        else // Atualiza a lógica para conexões horizontais
+        else // Atualiza a lógica para conexões horizontais (CORRIGIDA)
         {
             LogDebug(
                 $"Setting horizontal arrow for connection to {connection.toWaypointId} with angle {connection.angleFromNorth}°"
             );
 
             // 1. Calcular a direção absoluta do mundo com base no angleFromNorth fixo
-            Vector3 targetWorldDirection = CalculateWorldDirection(connection.angleFromNorth); // Usa a NOVA função
+            // Usa a função CORRIGIDA que calcula direção absoluta, não relativa.
+            Vector3 targetWorldDirection = CalculateWorldDirection(connection.angleFromNorth);
 
-            // 2. Aplicar a rotação ao objeto da seta para que ela aponte nessa direção absoluta.
-            // Quaternion.LookRotation faz isso automaticamente, considerando a orientação do objeto pai (câmera).
-            // O 'up' vector é Vector3.up para evitar rotação indesejada.
+            // 2. Aplicar a rotação AO TRANSFORM DA SETA para que ela aponte nessa direção absoluta.
+            // Esta é a correção principal: aplicar a rotação calculada diretamente.
+            // Usamos 'rotation' em vez de 'localRotation' porque estamos fornecendo uma direção em espaço mundial.
+            // Vector3.up é usado como o vetor 'up' para evitar rotação de bancada (roll).
             if (
                 Vector3.Angle(targetWorldDirection, Vector3.up) > 5f
                 && Vector3.Angle(targetWorldDirection, Vector3.down) > 5f
             )
             {
-                // A seta aponta para a direção calculada no espaço mundial.
-                // Como a seta segue a câmera, esta rotação fará com que ela sempre aponte
-                // para a direção correta em relação ao mundo real (se o compass estiver funcionando).
+                // Aplica a rotação imediatamente ao transform da seta.
+                // Isso fará com que ela aponte para a direção correta no espaço mundial,
+                // e como sua posição é atualizada em relação à câmera, ela apontará corretamente
+                // para o destino real.
                 activeArrow.transform.rotation = Quaternion.LookRotation(
                     targetWorldDirection,
                     Vector3.up
@@ -357,7 +378,7 @@ public class ARNavigator : MonoBehaviour
             }
             else
             {
-                // Caso improvável para conexões não verticais, mas adicionado para robustez.
+                // Caso improvável para conexões não verticais planas, mas adicionado para robustez.
                 LogDebug(
                     "[CreateOrUpdateArrow] Unexpected: Calculated horizontal direction is nearly vertical. Skipping rotation update for horizontal arrow."
                 );
@@ -369,34 +390,35 @@ public class ARNavigator : MonoBehaviour
         LogDebug(
             $"Arrow activated. Active in hierarchy: {activeArrow.gameObject.activeInHierarchy}"
         );
-    } // Fim do método CreateOrUpdateArrow
+    }
 
     // Calculates the absolute world-space direction vector based on a compass bearing from True North.
     // targetBearing: The compass bearing (0-360 degrees, clockwise from North) to convert.
     // Returns: A normalized Vector3 representing the direction in world space (Y component is 0).
     Vector3 CalculateWorldDirection(float targetBearing)
     {
+        // Esta função agora calcula a direção absoluta correta, independente da câmera/compass no momento do cálculo.
+        // O compass é usado em outros lugares (como fallback de UI) mas não para corromper este cálculo.
+
         if (!compassWorking)
         {
             LogDebug(
-                "Warning: Compass not working, using camera forward for world direction calculation context, but returning absolute direction based on targetBearing."
+                "Warning: Compass not working, but calculating absolute world direction based on targetBearing."
             );
-            // Note: Even if compass isn't working, we still calculate the *absolute* direction
-            // from the fixed targetBearing. The compass state is used elsewhere (e.g., in SetVertical)
-            // or for fallback UI behavior, but not for corrupting this calculation.
-            // If you truly want camera forward when compass is broken, handle that logic
-            // at the point where the rotation is applied (e.g., in CreateOrUpdateArrow).
+            // Ainda calculamos a direção absoluta correta. O fato do compass não estar funcionando
+            // não muda o fato de que o ângulo do ponto de destino é fixo.
         }
 
-        // Ensure the angle is within the standard [0, 360) range
+        // Garante que o ângulo esteja no intervalo padrão [0, 360)
         float normalizedAngle = ((targetBearing % 360f) + 360f) % 360f;
 
-        // Convert the compass bearing (degrees) to radians for trigonometric functions
+        // Converte o ângulo (graus) para radianos
         float angleRad = normalizedAngle * Mathf.Deg2Rad;
 
-        // In Unity's coordinate system (X=East, Z=North):
-        // - Cos(angle) gives the Z component (North/South)
-        // - Sin(angle) gives the X component (East/West)
+        // No sistema de coordenadas da Unity (X=Leste, Z=Norte):
+        // - Cos(ângulo) dá a componente Z (Norte/Sul)
+        // - Sin(ângulo) dá a componente X (Leste/Oeste)
+        // Isso mapeia corretamente um azimute de bússola (sentido horário desde o Norte) para um vetor de direção.
         Vector3 direction = new Vector3(Mathf.Sin(angleRad), 0f, Mathf.Cos(angleRad)).normalized;
 
         LogDebug(
@@ -404,28 +426,6 @@ public class ARNavigator : MonoBehaviour
                 + $"Radians: {angleRad:F3}, World Direction Vector: ({direction.x:F3}, {direction.y:F3}, {direction.z:F3})"
         );
 
-        return direction;
-    }
-
-    Vector3 CalculateArrowDirection(float targetBearing)
-    {
-        if (!compassWorking)
-        {
-            return Camera.main.transform.forward;
-        }
-
-        float currentHeading = Input.compass.trueHeading;
-        float relativeAngle = (targetBearing - currentHeading + 360f) % 360f;
-
-        // Convert to radians
-        float angleRad = relativeAngle * Mathf.Deg2Rad;
-
-        // Create direction vector (relative to device)
-        Vector3 direction = new Vector3(Mathf.Sin(angleRad), 0f, Mathf.Cos(angleRad)).normalized;
-
-        Debug.Log(
-            $"Target: {targetBearing}°, Current: {currentHeading}°, Relative: {relativeAngle}°"
-        );
         return direction;
     }
 
