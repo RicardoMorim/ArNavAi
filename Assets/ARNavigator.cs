@@ -31,6 +31,14 @@ public class ARNavigator : MonoBehaviour
     [SerializeField]
     private float compassStabilityTime = 3f;
 
+    private Quaternion targetArrowRotation = Quaternion.identity; // A rotação que queremos alcançar
+
+    [SerializeField]
+    [Tooltip(
+        "Velocidade de suavização da rotação da seta. Valores maiores = transições mais rápidas."
+    )]
+    private float rotationSmoothSpeed = 5.0f;
+
     // Navigation State
     private string currentWaypointId;
     private string destinationId;
@@ -69,6 +77,7 @@ public class ARNavigator : MonoBehaviour
         if (isNavigating && activeArrow != null)
         {
             UpdateArrowPosition();
+            SmoothArrowRotation();
         }
     }
 
@@ -155,6 +164,34 @@ public class ARNavigator : MonoBehaviour
     #endregion
 
     #region Navigation Control
+
+    /// <summary>
+    /// Interpola suavemente a rotação da seta ativa em direção à rotação alvo.
+    /// </summary>
+    void SmoothArrowRotation()
+    {
+        if (activeArrow == null)
+            return;
+
+        // Quaternion.Slerp realiza uma interpolação esférica suave entre duas rotações.
+        // Time.deltaTime * rotationSmoothSpeed controla a velocidade da interpolação.
+        // Um valor de 'factor' próximo de 0 muda lentamente, próximo de 1 muda rapidamente.
+        float factor = Time.deltaTime * rotationSmoothSpeed;
+
+        // Se o valor calculado for >= 1, aplicamos a rotação alvo diretamente para terminar a transição.
+        if (factor >= 1.0f)
+        {
+            activeArrow.transform.rotation = targetArrowRotation;
+        }
+        else
+        {
+            activeArrow.transform.rotation = Quaternion.Slerp(
+                activeArrow.transform.rotation,
+                targetArrowRotation,
+                factor
+            );
+        }
+    }
 
     public void SetCurrentWaypoint(string qrValue)
     {
@@ -314,8 +351,7 @@ public class ARNavigator : MonoBehaviour
         // Position arrow in front of camera
         UpdateArrowPosition();
         LogDebug($"Arrow positioned at: {activeArrow.transform.position}");
-
-        if (connection.IsVertical) // Handle Vertical Connections
+        if (connection.IsVertical)
         {
             bool isGoingUp = Mathf.Approximately(
                 connection.angleFromNorth,
@@ -323,68 +359,60 @@ public class ARNavigator : MonoBehaviour
             );
             Color verticalColor = isGoingUp ? Color.green : Color.red;
 
-            // --- CORRECTED: Set explicit world rotation for up/down ---
-            // Assumes arrow's default 'forward' is Z+, and we want to align Z+ with World Y+ or Y-.
+            // --- Definir a rotação alvo para apontar para cima ou para baixo ---
+            // Usando Quaternion.LookRotation com o terceiro parâmetro, como você descobriu.
+            // Vector3.forward como direção "forward" alvo (eixo Z+ do mundo)
+            // Vector3.up ou Vector3.down como direção "up" do objeto (eixo Y+ ou Y- do objeto)
             if (isGoingUp)
             {
-                // Rotate -90 degrees around the X-axis to make Z+ point towards World Y+
-                activeArrow.transform.rotation = Quaternion.Euler(0f, 0f, -90f);
-                LogDebug("Vertical arrow set to point UP (World Y+)");
+                // Rotaciona -90 graus em torno do eixo X para alinhar Z+ com Y+ (apontar para cima)
+                targetArrowRotation = Quaternion.Euler(0f, 0f, -90f);
+                LogDebug("Vertical arrow target rotation set to point UP (World Y+)");
             }
             else
             {
-                // Rotate +90 degrees around the X-axis to make Z+ point towards World Y-
-                activeArrow.transform.rotation = Quaternion.Euler(0f, 0f, 90f);
-                LogDebug("Vertical arrow set to point DOWN (World Y-)");
+                // Rotaciona +90 graus em torno do eixo X para alinhar Z+ com Y- (apontar para baixo)
+                targetArrowRotation = Quaternion.Euler(0f, 0f, 90f);
+                LogDebug("Vertical arrow target rotation set to point DOWN (World Y-)");
             }
-            // --- END OF CORRECTION ---
+            // --- Fim da definição da rotação alvo ---
 
-            // Apply color and set vertical state (optional, for consistency with ARArrow's internal logic if needed)
-            // Calling SetVertical AFTER setting rotation ensures flags are set, color is applied,
-            // but it shouldn't override the rotation we just set.
             activeArrow.SetVertical(isGoingUp, verticalColor);
-            LogDebug($"Vertical arrow configured: {(isGoingUp ? "UP" : "DOWN")}");
+            LogDebug($"Vertical arrow target rotation set: {(isGoingUp ? "UP" : "DOWN")}");
         }
-        else // Atualiza a lógica para conexões horizontais (CORRIGIDA)
+        else // Atualiza a lógica para conexões horizontais (mantém a correção)
         {
             LogDebug(
-                $"Setting horizontal arrow for connection to {connection.toWaypointId} with angle {connection.angleFromNorth}°"
+                $"Setting horizontal arrow target rotation for connection to {connection.toWaypointId} with angle {connection.angleFromNorth}°"
             );
 
             // 1. Calcular a direção absoluta do mundo com base no angleFromNorth fixo
-            // Usa a função CORRIGIDA que calcula direção absoluta, não relativa.
             Vector3 targetWorldDirection = CalculateWorldDirection(connection.angleFromNorth);
 
-            // 2. Aplicar a rotação AO TRANSFORM DA SETA para que ela aponte nessa direção absoluta.
-            // Esta é a correção principal: aplicar a rotação calculada diretamente.
-            // Usamos 'rotation' em vez de 'localRotation' porque estamos fornecendo uma direção em espaço mundial.
-            // Vector3.up é usado como o vetor 'up' para evitar rotação de bancada (roll).
             if (
                 Vector3.Angle(targetWorldDirection, Vector3.up) > 5f
                 && Vector3.Angle(targetWorldDirection, Vector3.down) > 5f
             )
             {
-                // Aplica a rotação imediatamente ao transform da seta.
-                // Isso fará com que ela aponte para a direção correta no espaço mundial,
-                // e como sua posição é atualizada em relação à câmera, ela apontará corretamente
-                // para o destino real.
-                activeArrow.transform.rotation = Quaternion.LookRotation(
-                    targetWorldDirection,
-                    Vector3.up
-                );
+                // 2. --- Definir a rotação alvo para apontar na direção horizontal calculada ---
+                // Esta é a correção principal: definir a rotação alvo calculada.
+                // Vector3.up é usado como o vetor 'up' padrão para evitar rotação de bancada (roll).
+                targetArrowRotation = Quaternion.LookRotation(targetWorldDirection, Vector3.up);
+                // --- Fim da definição da rotação alvo ---
                 LogDebug(
-                    $"Horizontal arrow rotated to point towards world direction: ({targetWorldDirection.x:F3}, {targetWorldDirection.y:F3}, {targetWorldDirection.z:F3})"
+                    $"Horizontal arrow target rotation set to point towards world direction: ({targetWorldDirection.x:F3}, {targetWorldDirection.y:F3}, {targetWorldDirection.z:F3})"
                 );
             }
             else
             {
-                // Caso improvável para conexões não verticais planas, mas adicionado para robustez.
+                // Caso improvável para conexões não verticais planas
                 LogDebug(
-                    "[CreateOrUpdateArrow] Unexpected: Calculated horizontal direction is nearly vertical. Skipping rotation update for horizontal arrow."
+                    "[CreateOrUpdateArrow] Unexpected: Calculated horizontal direction is nearly vertical. Keeping current target rotation."
                 );
-                // Opcionalmente, esconder ou tratar de forma diferente
+                // Não alteramos targetArrowRotation se o cálculo for inválido
             }
         }
+        // --- Fim da modificação para suavização ---
 
         activeArrow.SetActive(true);
         LogDebug(
