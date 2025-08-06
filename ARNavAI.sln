@@ -1,9 +1,9 @@
 ﻿
 Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio 15
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Unity.XR.Interaction.Toolkit.Samples.StarterAssets", "Unity.XR.Interaction.Toolkit.Samples.StarterAssets.csproj", "{CCF3D2E9-D3DD-3714-0105-02CDDF7DF13C}"
-EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Assembly-CSharp", "Assembly-CSharp.csproj", "{3D262AF2-0C9B-3071-FCD5-E81FAE45297C}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Unity.XR.Interaction.Toolkit.Samples.StarterAssets", "Unity.XR.Interaction.Toolkit.Samples.StarterAssets.csproj", "{CCF3D2E9-D3DD-3714-0105-02CDDF7DF13C}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Unity.XR.Interaction.Toolkit.Samples.ARStarterAssets", "Unity.XR.Interaction.Toolkit.Samples.ARStarterAssets.csproj", "{4EAF8E47-9F6C-8074-B11B-92E53E5B6260}"
 EndProject
@@ -17,14 +17,14 @@ Global
 		Release|Any CPU = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(ProjectConfigurationPlatforms) = postSolution
-		{CCF3D2E9-D3DD-3714-0105-02CDDF7DF13C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{CCF3D2E9-D3DD-3714-0105-02CDDF7DF13C}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{CCF3D2E9-D3DD-3714-0105-02CDDF7DF13C}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{CCF3D2E9-D3DD-3714-0105-02CDDF7DF13C}.Release|Any CPU.Build.0 = Release|Any CPU
 		{3D262AF2-0C9B-3071-FCD5-E81FAE45297C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{3D262AF2-0C9B-3071-FCD5-E81FAE45297C}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{3D262AF2-0C9B-3071-FCD5-E81FAE45297C}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{3D262AF2-0C9B-3071-FCD5-E81FAE45297C}.Release|Any CPU.Build.0 = Release|Any CPU
+		{CCF3D2E9-D3DD-3714-0105-02CDDF7DF13C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{CCF3D2E9-D3DD-3714-0105-02CDDF7DF13C}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{CCF3D2E9-D3DD-3714-0105-02CDDF7DF13C}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{CCF3D2E9-D3DD-3714-0105-02CDDF7DF13C}.Release|Any CPU.Build.0 = Release|Any CPU
 		{4EAF8E47-9F6C-8074-B11B-92E53E5B6260}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{4EAF8E47-9F6C-8074-B11B-92E53E5B6260}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{4EAF8E47-9F6C-8074-B11B-92E53E5B6260}.Release|Any CPU.ActiveCfg = Release|Any CPU

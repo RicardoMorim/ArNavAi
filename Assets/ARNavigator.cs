@@ -6,6 +6,19 @@ using WaypointNameSpace;
 
 public class ARNavigator : MonoBehaviour
 {
+    [Header("Unreal Speech TTS")]
+    [Tooltip("Your Unreal Speech API Key. KEEP THIS SECRET! Do not commit to version control.")]
+    [SerializeField]
+    private string unrealSpeechAPIKey = "";
+
+    [SerializeField]
+    private UnrealSpeechTTS ttsManager;
+
+    private float lastTTSAnnouncementTime = 0f;
+
+    [SerializeField]
+    private float minTTSInterval = 1f; // segundos
+
     [Header("Debug UI")]
     [SerializeField]
     private Text debugText;
@@ -61,6 +74,38 @@ public class ARNavigator : MonoBehaviour
     public string CurrentWaypointId => currentWaypointId;
     public string DestinationId => destinationId;
 
+    private bool isTTSActive = false;
+
+    // --- TTS Instruction Templates ---
+    // Templates for the directional part of the instruction.
+    // {0} will be replaced by the relative direction word (e.g., "slightly to your right")
+    // Ensure templates end grammatically to connect with "towards [Destination Name]".
+    private string[] _directionTemplates = new string[]
+    {
+        "Now, head {0} towards", // e.g., "Now, head slightly to your right towards"
+        "In a moment, go {0} to reach", // e.g., "In a moment, go sharply left to reach"
+        "You'll want to go {0} and proceed to", // e.g., "You'll want to go straight ahead and proceed to"
+        "Next, take the path {0} leading to", // e.g., "Next, take the path behind you leading to"
+        "Turn {0} and continue on to", // e.g., "Turn sharply right and continue on to"
+        "Proceed {0} to get to", // e.g., "Proceed forward to get to"
+    };
+
+    // Templates for connecting the destination name to its description.
+    // {0} will be replaced by the destination name.
+    // {1} will be replaced by the description (if available).
+    // Ensure templates correctly place the name and can handle the description.
+    private string[] _descriptionTemplates = new string[]
+    {
+        "{0}, {1}.", // e.g., "Meeting Room, the one with the large window."
+        "{0}. It's {1}.", // e.g., "Kitchen. It's the area near the elevators."
+        "{0}, which is {1}.", // e.g., "Entrance Lobby, which is clearly marked."
+        "{0} - {1}.", // e.g., "Conference Hall - look for the signs."
+    };
+
+    // Fallback template if no description is available.
+    // {0} will be replaced by the destination name.
+    private string _noDescriptionTemplate = "{0}."; // e.g., "Restrooms."
+
     void Start()
     {
         if (graphManager == null)
@@ -68,6 +113,74 @@ public class ARNavigator : MonoBehaviour
 
         StartCompassInitialization();
         LogDebug("ARNavigator started");
+
+        // Garantir que a referência ao TTSManager esteja correta
+        if (ttsManager == null)
+        {
+            ttsManager = GetComponent<UnrealSpeechTTS>();
+            if (ttsManager == null)
+            {
+                LogDebug("Warning: UnrealSpeechTTS component not found!");
+            }
+            else
+            {
+                // Inscrever-se nos eventos do TTS Manager
+                ttsManager.OnClipReceived += OnTTSCompleted;
+                ttsManager.OnError += OnTTSError;
+
+                Debug.Log("[ARNavigator] Triggering AudioSource test...");
+                ttsManager.TestAudioSource();
+            }
+
+            lastTTSAnnouncementTime = Time.time - minTTSInterval;
+        }
+
+        UpdateNavigationFromCurrentPosition();
+        LogDebug("ARNavigator started");
+    }
+
+    private void OnTTSCompleted(AudioClip clip)
+    {
+        LogDebug($"TTS AudioClip received. Length: {clip?.length}s");
+        isTTSActive = false; // Reset flag when TTS completes
+
+        if (ttsManager?.audioSource != null && clip != null)
+        {
+            ttsManager.audioSource.PlayOneShot(clip);
+            LogDebug($"PlayOneShot called. Volume: {ttsManager.audioSource.volume}");
+        }
+    }
+
+    private void OnTTSError(string errorMsg)
+    {
+        LogDebug($"TTS Error: {errorMsg}");
+        isTTSActive = false; // Reset flag on error too
+    }
+
+    void AnnounceWithTTS(string message)
+    {
+        if (ttsManager == null)
+        {
+            LogDebug("TTS Manager not available for announcement.");
+            return;
+        }
+
+        if (isTTSActive)
+        {
+            LogDebug($"TTS announcement skipped (already playing): {message}");
+            return;
+        }
+
+        if (Time.time - lastTTSAnnouncementTime < minTTSInterval)
+        {
+            LogDebug($"TTS announcement skipped (too soon): {message}");
+            return; // Evita spam
+        }
+
+        LogDebug($"Sending TTS request: {message}");
+        isTTSActive = true;
+        ttsManager.Speak(message);
+        lastTTSAnnouncementTime = Time.time;
     }
 
     void Update()
@@ -257,14 +370,19 @@ public class ARNavigator : MonoBehaviour
         OnNavigationStopped?.Invoke();
     }
 
-    void UpdateNavigationFromCurrentPosition()
+    public void UpdateNavigationFromCurrentPosition()
     {
         if (
             !isNavigating
             || string.IsNullOrEmpty(currentWaypointId)
             || string.IsNullOrEmpty(destinationId)
         )
+        {
+            LogDebug(
+                "ARNAVIGATOR UpdateNavigationFromCurrentPosition called but not navigating or missing waypoints"
+            );
             return;
+        }
 
         // Check if we've reached the destination
         if (currentWaypointId == destinationId)
@@ -398,6 +516,26 @@ public class ARNavigator : MonoBehaviour
                 // Esta é a correção principal: definir a rotação alvo calculada.
                 // Vector3.up é usado como o vetor 'up' padrão para evitar rotação de bancada (roll).
                 targetArrowRotation = Quaternion.LookRotation(targetWorldDirection, Vector3.up);
+
+                // --- TTS APRIMORADO: Anunciar destino dinamicamente com instrução variada ---
+                // Obter o nó de destino para obter o nome e descrição
+                var targetNode = graphManager.GetNodeById(connection.toWaypointId);
+                string targetName = targetNode?.name ?? "destination";
+                string targetDescription = targetNode?.description; // Obter a descrição
+
+                // Gerar a instrução descritiva variada, incluindo a descrição se existir
+                string dynamicInstruction = GenerateDirectionInstruction(
+                    connection.angleFromNorth,
+                    targetName,
+                    targetDescription // Passar a descrição
+                );
+
+                if (Time.time - lastTTSAnnouncementTime >= minTTSInterval)
+                {
+                    // Anunciar usando TTS
+                    AnnounceWithTTS(dynamicInstruction);
+                }
+                // --- FIM DO TTS APRIMORADO ---
                 // --- Fim da definição da rotação alvo ---
                 LogDebug(
                     $"Horizontal arrow target rotation set to point towards world direction: ({targetWorldDirection.x:F3}, {targetWorldDirection.y:F3}, {targetWorldDirection.z:F3})"
@@ -621,4 +759,179 @@ public class ARNavigator : MonoBehaviour
     }
 
     #endregion
+    void OnDestroy()
+    {
+        if (ttsManager != null)
+        {
+            ttsManager.OnClipReceived -= OnTTSCompleted;
+            ttsManager.OnError -= OnTTSError;
+        }
+    }
+
+    string GenerateDirectionInstruction(
+        float targetBearing,
+        string destinationName,
+        string destinationDescription = null
+    )
+    {
+        string finalInstruction;
+
+        if (!compassWorking)
+        {
+            // Se o compass não estiver funcionando, dá uma instrução genérica
+            LogDebug("Compass not working, generating generic TTS instruction.");
+            // Seleciona um template de descrição ou usa o fallback
+            string descriptionPart = _noDescriptionTemplate; // Default if no description or compass
+            if (!string.IsNullOrEmpty(destinationDescription))
+            {
+                // Usar um template simples para nome + descrição sem direção
+                // Seleciona um template de descrição aleatório
+                string descTemplate = _descriptionTemplates[
+                    UnityEngine.Random.Range(0, _descriptionTemplates.Length)
+                ];
+                descriptionPart = string.Format(
+                    descTemplate,
+                    destinationName,
+                    destinationDescription
+                );
+            }
+            else
+            {
+                // Sem descrição e sem bússola, apenas o nome do destino
+                descriptionPart = string.Format(_noDescriptionTemplate, destinationName);
+            }
+            // Instrução genérica simples seguida pela parte do nome/descrição
+            finalInstruction = $"Please proceed towards {descriptionPart}";
+        }
+        else
+        {
+            // --- Calcular a direção relativa ---
+            float currentHeading = Input.compass.trueHeading;
+            float relativeAngle = targetBearing - currentHeading;
+            // Normalizar para o intervalo [-180, 180]
+            relativeAngle = (relativeAngle + 180f) % 360f - 180f;
+
+            // --- Determinar a palavra de direção relativa ---
+            string relativeDirectionWord;
+            // Usar termos mais naturais em vez de ângulos absolutos
+            if (relativeAngle >= -15f && relativeAngle <= 15f)
+            {
+                // Muito pequena diferença, considerar "em frente"
+                // Escolher entre variações para frente
+                string[] forwardOptions = { "straight ahead", "forward", "directly ahead" };
+                relativeDirectionWord = forwardOptions[
+                    UnityEngine.Random.Range(0, forwardOptions.Length)
+                ];
+            }
+            else if (relativeAngle > 15f && relativeAngle <= 45f)
+            {
+                string[] forwardRightOptions =
+                {
+                    "slightly to your right",
+                    "a bit right",
+                    "just right of center",
+                };
+                relativeDirectionWord = forwardRightOptions[
+                    UnityEngine.Random.Range(0, forwardRightOptions.Length)
+                ];
+            }
+            else if (relativeAngle > 45f && relativeAngle <= 135f)
+            {
+                string[] rightOptions = { "sharply right", "to your right", "rightwards" };
+                relativeDirectionWord = rightOptions[
+                    UnityEngine.Random.Range(0, rightOptions.Length)
+                ];
+            }
+            else if (relativeAngle > 135f && relativeAngle <= 165f)
+            {
+                string[] backRightOptions =
+                {
+                    "sharply back right",
+                    "behind and to the right",
+                    "back right",
+                };
+                relativeDirectionWord = backRightOptions[
+                    UnityEngine.Random.Range(0, backRightOptions.Length)
+                ];
+            }
+            else if (relativeAngle > 165f || relativeAngle <= -165f)
+            {
+                string[] backOptions =
+                {
+                    "behind you",
+                    "back the way you came",
+                    "turn around and go back",
+                };
+                relativeDirectionWord = backOptions[
+                    UnityEngine.Random.Range(0, backOptions.Length)
+                ];
+            }
+            else if (relativeAngle > -165f && relativeAngle <= -135f)
+            {
+                string[] backLeftOptions =
+                {
+                    "sharply back left",
+                    "behind and to the left",
+                    "back left",
+                };
+                relativeDirectionWord = backLeftOptions[
+                    UnityEngine.Random.Range(0, backLeftOptions.Length)
+                ];
+            }
+            else if (relativeAngle > -135f && relativeAngle <= -45f)
+            {
+                string[] leftOptions = { "sharply left", "to your left", "leftwards" };
+                relativeDirectionWord = leftOptions[
+                    UnityEngine.Random.Range(0, leftOptions.Length)
+                ];
+            }
+            else // if (relativeAngle > -45f && relativeAngle < -15f)
+            {
+                string[] forwardLeftOptions =
+                {
+                    "slightly to your left",
+                    "a bit left",
+                    "just left of center",
+                };
+                relativeDirectionWord = forwardLeftOptions[
+                    UnityEngine.Random.Range(0, forwardLeftOptions.Length)
+                ];
+            }
+
+            // --- Construir a instrução final ---
+            // 1. Selecionar um template de direção aleatório
+            string directionTemplate = _directionTemplates[
+                UnityEngine.Random.Range(0, _directionTemplates.Length)
+            ];
+
+            // 2. Formatar o template de direção com a palavra de direção
+            string directionalPart = string.Format(directionTemplate, relativeDirectionWord);
+
+            // 3. Preparar a parte do destino (nome + descrição opcional)
+            string destinationPart;
+            if (!string.IsNullOrEmpty(destinationDescription))
+            {
+                // Selecionar um template de descrição aleatório
+                string descTemplate = _descriptionTemplates[
+                    UnityEngine.Random.Range(0, _descriptionTemplates.Length)
+                ];
+                destinationPart = string.Format(
+                    descTemplate,
+                    destinationName,
+                    destinationDescription
+                );
+            }
+            else
+            {
+                // Usar o template fallback se não houver descrição
+                destinationPart = string.Format(_noDescriptionTemplate, destinationName);
+            }
+
+            // 4. Combinar as partes
+            finalInstruction = $"{directionalPart} {destinationPart}";
+        }
+
+        LogDebug($"[TTS] Generated instruction: {finalInstruction}");
+        return finalInstruction;
+    }
 }

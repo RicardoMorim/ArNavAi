@@ -35,6 +35,9 @@ public class QRScanner : MonoBehaviour
 
     public System.Action<string> OnQRCodeScanned;
 
+    private string _lastDetectedQRValue = null;
+    private float _lastQRDetectionTime = 0f;
+
     void Start()
     {
 #if UNITY_ANDROID
@@ -58,7 +61,6 @@ public class QRScanner : MonoBehaviour
             PERMISSION_CAMERA_GRANTED,
             PERMISSION_LOCATION_GRANTED
         );
-
 
         if (arCamera == null)
             arCamera = Camera.main;
@@ -100,6 +102,12 @@ public class QRScanner : MonoBehaviour
 
     void TryDecodeFromARCamera()
     {
+        if ((Time.time - _lastQRDetectionTime) < scanInterval)
+        {
+            AppendResultLog("Skipping scan...");
+            return;
+        }
+
         if (
             arCameraManager.TryAcquireLatestCpuImage(
                 out UnityEngine.XR.ARSubsystems.XRCpuImage image
@@ -108,6 +116,8 @@ public class QRScanner : MonoBehaviour
         {
             AppendResultLog("Image acquired, processing...");
             StartCoroutine(ProcessImage(image));
+            _lastQRDetectionTime = Time.time;
+            image.Dispose();
         }
         else
         {
@@ -174,6 +184,16 @@ public class QRScanner : MonoBehaviour
 
     void ProcessQRResult(string qrText)
     {
+        // Prevent duplicate QR processing
+        if (_lastDetectedQRValue == qrText && (Time.time - _lastQRDetectionTime) < 2.0f)
+        {
+            AppendResultLog("Duplicate QR detected, ignoring...");
+            return;
+        }
+
+        _lastDetectedQRValue = qrText;
+        _lastQRDetectionTime = Time.time;
+
         var node = graphManager.GetNodeByQRCode(qrText);
         if (node != null)
         {

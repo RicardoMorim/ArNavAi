@@ -61,6 +61,7 @@ public class NavigationUI : MonoBehaviour
     private GameObject navigationPanel;
 
     private List<WaypointGraphNode> availableDestinations = new List<WaypointGraphNode>();
+    private string lastScannedQRCode = null;
 
     void Start()
     {
@@ -165,6 +166,8 @@ public class NavigationUI : MonoBehaviour
                     stopNavigationButton.gameObject.SetActive(true);
                 if (destinationDropdown != null)
                     destinationDropdown.gameObject.SetActive(true);
+
+                arNavigator.UpdateNavigationFromCurrentPosition();
                 break;
             case UIState.Idle:
                 // All panels hidden
@@ -202,6 +205,12 @@ public class NavigationUI : MonoBehaviour
         {
             UpdateStatusText("Navigator or destination dropdown missing!");
             return;
+        }
+
+        // Ensure current waypoint is set before starting navigation
+        if (!string.IsNullOrEmpty(lastScannedQRCode))
+        {
+            arNavigator.SetCurrentWaypoint(lastScannedQRCode);
         }
 
         int selectedIndex = destinationDropdown.value;
@@ -376,6 +385,8 @@ public class NavigationUI : MonoBehaviour
 
     void HandleQRCodeScanned(string qrValue)
     {
+        lastScannedQRCode = qrValue; // Store the last scanned QR
+
         if (currentState != UIState.Navigating)
         {
             StartCoroutine(DelayedTransition());

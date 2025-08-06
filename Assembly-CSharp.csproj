@@ -48,6 +48,7 @@
     <Analyzer Include="C:\Program Files\Unity\Hub\Editor\6000.1.11f1\Editor\Data\Tools\Unity.SourceGenerators\Unity.UIToolkit.SourceGenerator.dll" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="Assets\AudioResponse.cs" />
     <Compile Include="Assets\MobileARTemplateAssets\UI\Scripts\CutoutMaskUI.cs" />
     <Compile Include="Assets\MobileARTemplateAssets\Scripts\ARTemplateMenuManager.cs" />
     <Compile Include="Assets\MobileARTemplateAssets\Scripts\ARFeatheredPlaneMeshVisualizerCompanion.cs" />
@@ -58,6 +59,7 @@
     <Compile Include="Assets\WaypointGraphManager.cs" />
     <Compile Include="Assets\QRScanner.cs" />
     <Compile Include="Assets\WaypointGraph.cs" />
+    <Compile Include="Assets\UnrealSpeechTTS.cs" />
     <Compile Include="Assets\NavigationUI.cs" />
     <Compile Include="Assets\ARNavigator.cs" />
   </ItemGroup>
