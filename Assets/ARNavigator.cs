@@ -73,38 +73,7 @@ public class ARNavigator : MonoBehaviour
     public bool IsCompassWorking => compassWorking;
     public string CurrentWaypointId => currentWaypointId;
     public string DestinationId => destinationId;
-
     private bool isTTSActive = false;
-
-    // --- TTS Instruction Templates ---
-    // Templates for the directional part of the instruction.
-    // {0} will be replaced by the relative direction word (e.g., "slightly to your right")
-    // Ensure templates end grammatically to connect with "towards [Destination Name]".
-    private string[] _directionTemplates = new string[]
-    {
-        "Now, head {0} towards", // e.g., "Now, head slightly to your right towards"
-        "In a moment, go {0} to reach", // e.g., "In a moment, go sharply left to reach"
-        "You'll want to go {0} and proceed to", // e.g., "You'll want to go straight ahead and proceed to"
-        "Next, take the path {0} leading to", // e.g., "Next, take the path behind you leading to"
-        "Turn {0} and continue on to", // e.g., "Turn sharply right and continue on to"
-        "Proceed {0} to get to", // e.g., "Proceed forward to get to"
-    };
-
-    // Templates for connecting the destination name to its description.
-    // {0} will be replaced by the destination name.
-    // {1} will be replaced by the description (if available).
-    // Ensure templates correctly place the name and can handle the description.
-    private string[] _descriptionTemplates = new string[]
-    {
-        "{0}, {1}.", // e.g., "Meeting Room, the one with the large window."
-        "{0}. It's {1}.", // e.g., "Kitchen. It's the area near the elevators."
-        "{0}, which is {1}.", // e.g., "Entrance Lobby, which is clearly marked."
-        "{0} - {1}.", // e.g., "Conference Hall - look for the signs."
-    };
-
-    // Fallback template if no description is available.
-    // {0} will be replaced by the destination name.
-    private string _noDescriptionTemplate = "{0}."; // e.g., "Restrooms."
 
     void Start()
     {
@@ -777,8 +746,6 @@ public class ARNavigator : MonoBehaviour
         // --- TTS APRIMORADO: Anunciar destino dinamicamente com instrução variada ---
         // Obter o nó de destino para obter o nome e descrição
         var targetNode = graphManager.GetNodeById(connection.toWaypointId);
-        string targetName = targetNode?.name ?? "destination";
-        string targetDescription = targetNode?.description; // Obter a descrição
 
         // Gerar a instrução descritiva variada, incluindo a descrição se existir
         string dynamicInstruction = GenerateEnhancedInstruction(connection);

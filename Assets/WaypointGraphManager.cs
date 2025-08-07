@@ -1,6 +1,35 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Networking;
 using WaypointNameSpace;
+
+[System.Serializable]
+public class WaypointData
+{
+    public string id;
+    public string qrCodeValue;
+    public Vector3 position;
+    public string name;
+    public string description;
+}
+
+[System.Serializable]
+public class ConnectionData
+{
+    public string fromWaypointId;
+    public string toWaypointId;
+    public float distance;
+    public float angleFromNorth;
+    public string description;
+}
+
+[System.Serializable]
+public class GraphResponse
+{
+    public WaypointData[] waypoints;
+    public ConnectionData[] connections;
+}
 
 public class WaypointGraphManager : MonoBehaviour
 {
@@ -8,26 +37,162 @@ public class WaypointGraphManager : MonoBehaviour
     public const float UP_ANGLE = -999f;
     public const float DOWN_ANGLE = 999f;
 
+    [Header("Backend Configuration")]
+    [SerializeField]
+    private string baseUrl = "https://fastapi-app-v1-0.onrender.com/api/graph";
+
+    [SerializeField]
+    private float requestTimeout = 10f;
+
+    // Events for loading state
+    public System.Action OnGraphLoadStarted;
+    public System.Action OnGraphLoadCompleted;
+    public System.Action<string> OnGraphLoadError;
+
+    public bool IsLoading { get; private set; } = false;
+    public bool IsLoaded { get; private set; } = false;
+
     void Awake()
     {
         nodes.Clear();
+        StartCoroutine(LoadGraphFromServer());
+    }
 
-        /**
-        Floor 1:                      Floor 2:
+    IEnumerator LoadGraphFromServer()
+    {
+        IsLoading = true;
+        OnGraphLoadStarted?.Invoke();
 
-        [Entrance]---5m N---[Hall]---5m N---[Office]
-                        |
-                    5m E
-                   [Stairs1]
-                        |
-                   3.5m U
-                   [Landing]---5m N---[Meeting Room]
-                        |           /
-                    5m W         7m SW
-                   [Kitchen]-----/
-        **/
+        Debug.Log("[WaypointGraphManager] Loading graph data from server...");
 
-        // Create waypoints (positions no longer matter for navigation)
+        string url = $"{baseUrl}/api/graph";
+
+        using (UnityWebRequest request = UnityWebRequest.Get(url))
+        {
+            request.timeout = (int)requestTimeout;
+            request.SetRequestHeader("Content-Type", "application/json");
+
+            yield return request.SendWebRequest();
+
+            if (request.result == UnityWebRequest.Result.Success)
+            {
+                try
+                {
+                    string jsonResponse = request.downloadHandler.text;
+                    Debug.Log($"[WaypointGraphManager] Received response: {jsonResponse}");
+
+                    GraphResponse graphData = JsonUtility.FromJson<GraphResponse>(jsonResponse);
+
+                    if (graphData != null)
+                    {
+                        BuildGraphFromData(graphData);
+                        IsLoaded = true;
+                        OnGraphLoadCompleted?.Invoke();
+                        Debug.Log(
+                            $"[WaypointGraphManager] Successfully loaded {nodes.Count} waypoints from server"
+                        );
+                    }
+                    else
+                    {
+                        string error = "Failed to parse server response";
+                        Debug.LogError($"[WaypointGraphManager] {error}");
+                        LoadFallbackGraph(); // Use hardcoded data as fallback
+                    }
+                }
+                catch (System.Exception ex)
+                {
+                    string error = $"Error parsing graph data: {ex.Message}";
+                    Debug.LogError($"[WaypointGraphManager] {error}");
+                    OnGraphLoadError?.Invoke(error);
+                    LoadFallbackGraph(); // Use hardcoded data as fallback
+                }
+            }
+            else
+            {
+                string error = $"Failed to load graph data: {request.error}";
+                Debug.LogError($"[WaypointGraphManager] {error}");
+                OnGraphLoadError?.Invoke(error);
+                LoadFallbackGraph(); // Use hardcoded data as fallback
+            }
+        }
+
+        IsLoading = false;
+    }
+
+    void BuildGraphFromData(GraphResponse graphData)
+    {
+        nodes.Clear();
+
+        // Create a lookup dictionary for waypoints
+        Dictionary<string, WaypointGraphNode> waypointLookup =
+            new Dictionary<string, WaypointGraphNode>();
+
+        // First, create all waypoints
+        foreach (var waypointData in graphData.waypoints)
+        {
+            var waypoint = CreateWaypoint(
+                waypointData.id,
+                waypointData.qrCodeValue,
+                waypointData.position,
+                waypointData.name,
+                waypointData.description
+            );
+
+            waypointLookup[waypoint.id] = waypoint;
+            nodes.Add(waypoint);
+        }
+
+        // Then, add all connections
+        foreach (var connectionData in graphData.connections)
+        {
+            if (
+                waypointLookup.TryGetValue(connectionData.fromWaypointId, out var fromWaypoint)
+                && waypointLookup.TryGetValue(connectionData.toWaypointId, out var toWaypoint)
+            )
+            {
+                AddConnection(
+                    fromWaypoint,
+                    toWaypoint,
+                    connectionData.distance,
+                    connectionData.angleFromNorth,
+                    connectionData.description
+                );
+            }
+            else
+            {
+                Debug.LogWarning(
+                    $"[WaypointGraphManager] Connection references unknown waypoint(s): {connectionData.fromWaypointId} -> {connectionData.toWaypointId}"
+                );
+            }
+        }
+
+        // Calculate direction vectors for non-vertical connections
+        foreach (var node in nodes)
+        {
+            foreach (var connection in node.connections)
+            {
+                if (!connection.IsVertical)
+                {
+                    float radians = connection.angleFromNorth * Mathf.Deg2Rad;
+                    connection.direction = new Vector3(
+                        Mathf.Sin(radians),
+                        0,
+                        Mathf.Cos(radians)
+                    ).normalized;
+                }
+            }
+        }
+
+        Debug.Log(
+            $"[WaypointGraphManager] Built graph with {nodes.Count} waypoints and {GetTotalConnections()} connections"
+        );
+    }
+
+    void LoadFallbackGraph()
+    {
+        Debug.LogWarning("[WaypointGraphManager] Loading fallback hardcoded graph data");
+
+        // Your original hardcoded data as fallback
         var entrance = CreateWaypoint(
             "A",
             "QR_A",
@@ -78,42 +243,41 @@ public class WaypointGraphManager : MonoBehaviour
             "Break room with coffee machine"
         );
 
-        // Floor 1 Connections with detailed descriptions
+        // Floor 1 Connections
         AddConnection(
             entrance,
             hall,
             5f,
             270f,
             "through the main corridor past the reception desk"
-        ); // W
-        AddConnection(hall, entrance, 5f, 180f, "back towards the glass entrance doors"); // S
-        AddConnection(hall, office, 5f, 0f, "down the hallway past the water cooler"); // N
-        AddConnection(office, hall, 5f, 180f, "back into the main hallway"); // S
-        AddConnection(hall, stairs1, 5f, 90f, "towards the stairwell on your right"); // E
-        AddConnection(stairs1, hall, 5f, 270f, "back to the main corridor"); // W
+        );
+        AddConnection(hall, entrance, 5f, 180f, "back towards the glass entrance doors");
+        AddConnection(hall, office, 5f, 0f, "down the hallway past the water cooler");
+        AddConnection(office, hall, 5f, 180f, "back into the main hallway");
+        AddConnection(hall, stairs1, 5f, 90f, "towards the stairwell on your right");
+        AddConnection(stairs1, hall, 5f, 270f, "back to the main corridor");
 
-        // Stairs with vertical descriptions
+        // Stairs
         AddConnection(stairs1, landing, 3.5f, UP_ANGLE, "up the stairs to the second floor");
         AddConnection(landing, stairs1, 3.5f, DOWN_ANGLE, "down the stairs to the ground floor");
 
-        // Floor 2 Connections with detailed descriptions
-        AddConnection(landing, meeting, 5f, 0f, "straight ahead past the elevator"); // N
-        AddConnection(meeting, landing, 5f, 180f, "back to the stairway landing"); // S
-        AddConnection(landing, kitchen, 5f, 270f, "to your left down the side corridor"); // W
-        AddConnection(kitchen, landing, 5f, 90f, "back towards the main landing"); // E
-
-        // Branching path with specific route description
+        // Floor 2 Connections
+        AddConnection(landing, meeting, 5f, 0f, "straight ahead past the elevator");
+        AddConnection(meeting, landing, 5f, 180f, "back to the stairway landing");
+        AddConnection(landing, kitchen, 5f, 270f, "to your left down the side corridor");
+        AddConnection(kitchen, landing, 5f, 90f, "back towards the main landing");
         AddConnection(
             meeting,
             kitchen,
             7f,
             225f,
             "through the connecting hallway past the supply closet"
-        ); // SW
-        AddConnection(kitchen, meeting, 7f, 45f, "via the shortcut corridor past the printer area"); // NE
+        );
+        AddConnection(kitchen, meeting, 7f, 45f, "via the shortcut corridor past the printer area");
 
         nodes.AddRange(new[] { entrance, hall, office, stairs1, landing, meeting, kitchen });
 
+        // Calculate direction vectors
         foreach (var node in nodes)
         {
             foreach (var connection in node.connections)
@@ -129,6 +293,9 @@ public class WaypointGraphManager : MonoBehaviour
                 }
             }
         }
+
+        IsLoaded = true;
+        OnGraphLoadCompleted?.Invoke();
     }
 
     WaypointGraphNode CreateWaypoint(
@@ -149,7 +316,6 @@ public class WaypointGraphManager : MonoBehaviour
         };
     }
 
-    // Updated to include connection description
     void AddConnection(
         WaypointGraphNode from,
         WaypointGraphNode to,
@@ -179,7 +345,7 @@ public class WaypointGraphManager : MonoBehaviour
                 distance = distance,
                 angleFromNorth = angleDegrees,
                 direction = dir.normalized,
-                description = connectionDescription, // Store the path description
+                description = connectionDescription,
             }
         );
     }
@@ -192,5 +358,24 @@ public class WaypointGraphManager : MonoBehaviour
     public WaypointGraphNode GetNodeById(string id)
     {
         return nodes.Find(n => n.id == id);
+    }
+
+    int GetTotalConnections()
+    {
+        int total = 0;
+        foreach (var node in nodes)
+        {
+            total += node.connections.Count;
+        }
+        return total;
+    }
+
+    // Public method to manually reload from server
+    public void ReloadFromServer()
+    {
+        if (!IsLoading)
+        {
+            StartCoroutine(LoadGraphFromServer());
+        }
     }
 }

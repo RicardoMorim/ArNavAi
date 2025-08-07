@@ -7,14 +7,12 @@ public class NavigationUI : MonoBehaviour
 {
     public enum UIState
     {
-        MainMenu,
-        Scanning,
         ChooseLocation,
         Navigating,
         Idle,
     }
 
-    private UIState currentState = UIState.MainMenu;
+    private UIState currentState = UIState.ChooseLocation;
 
     [Header("UI Elements")]
     [SerializeField]
@@ -87,10 +85,50 @@ public class NavigationUI : MonoBehaviour
             arNavigator.OnNavigationStopped += HandleNavigationStopped;
         }
 
-        // Initialize UI
+        // FIXED: Subscribe to graph loading events and wait for graph to load
+        if (graphManager != null)
+        {
+            graphManager.OnGraphLoadCompleted += OnGraphLoaded;
+            graphManager.OnGraphLoadError += OnGraphLoadError;
+
+            // Check if graph is already loaded
+            if (graphManager.IsLoaded)
+            {
+                OnGraphLoaded();
+            }
+            else
+            {
+                UpdateStatusText("Loading waypoint data from server...");
+                SetUIState(UIState.Idle); // Wait until loaded
+            }
+        }
+        else
+        {
+            LogToStatus("ERROR: WaypointGraphManager not found!");
+            UpdateStatusText("Error: Graph manager not found!");
+        }
+
+        qrScanner?.StartScanning();
+    }
+
+    // ADDED: Handle when graph data is loaded
+    void OnGraphLoaded()
+    {
+        LogToStatus("Graph data loaded - populating destinations");
         PopulateDestinations();
         SetUIState(UIState.ChooseLocation);
-        qrScanner?.StartScanning();
+        UpdateStatusText("Welcome! Select your destination and start navigation.");
+    }
+
+    // ADDED: Handle graph loading errors
+    void OnGraphLoadError(string error)
+    {
+        LogToStatus($"Graph load error: {error}");
+        UpdateStatusText($"Failed to load waypoint data: {error}");
+
+        // Still try to populate with fallback data
+        PopulateDestinations();
+        SetUIState(UIState.ChooseLocation);
     }
 
     void Update()
@@ -120,9 +158,6 @@ public class NavigationUI : MonoBehaviour
     void SetUIState(UIState state)
     {
         currentState = state;
-        mainMenuPanel?.SetActive(state == UIState.MainMenu);
-        chooseLocationPanel?.SetActive(state == UIState.ChooseLocation);
-        navigationPanel?.SetActive(state == UIState.Navigating);
 
         // Hide all panels by default
         if (navigationPanel != null)
@@ -142,22 +177,13 @@ public class NavigationUI : MonoBehaviour
 
         switch (state)
         {
-            case UIState.MainMenu:
-                PopulateStartLocations();
-                if (mainMenuPanel != null)
-                    mainMenuPanel.SetActive(true);
-                break;
-            case UIState.Scanning:
-                // Optionally show a scanning panel or status
-                break;
             case UIState.ChooseLocation:
                 if (chooseLocationPanel != null)
                     chooseLocationPanel.SetActive(true);
                 if (destinationDropdown != null)
                     destinationDropdown.gameObject.SetActive(true);
                 if (startNavigationButton != null)
-                    startNavigationButton.gameObject.SetActive(true); // <-- Ensure button is visible
-                PopulateDestinations();
+                    startNavigationButton.gameObject.SetActive(true);
                 break;
             case UIState.Navigating:
                 if (navigationPanel != null)
@@ -170,7 +196,7 @@ public class NavigationUI : MonoBehaviour
                 arNavigator.UpdateNavigationFromCurrentPosition();
                 break;
             case UIState.Idle:
-                // All panels hidden
+                // All panels hidden - waiting for data to load
                 break;
         }
     }
@@ -184,7 +210,17 @@ public class NavigationUI : MonoBehaviour
     public void PopulateDestinations()
     {
         if (destinationDropdown == null || graphManager == null)
+        {
+            LogToStatus("Cannot populate destinations - missing references");
             return;
+        }
+
+        // FIXED: Check if graph manager has loaded data
+        if (!graphManager.IsLoaded || graphManager.nodes == null || graphManager.nodes.Count == 0)
+        {
+            LogToStatus("Graph data not loaded yet or empty");
+            return;
+        }
 
         destinationDropdown.ClearOptions();
         var options = new List<string>();
@@ -195,8 +231,15 @@ public class NavigationUI : MonoBehaviour
             options.Add(node.name);
             availableDestinations.Add(node);
         }
+
         destinationDropdown.AddOptions(options);
         LogToStatus($"Populated destination dropdown with {options.Count} options.");
+
+        // Debug log the actual options
+        foreach (var option in options)
+        {
+            LogToStatus($"Added destination: {option}");
+        }
     }
 
     public void StartNavigation()
@@ -219,7 +262,7 @@ public class NavigationUI : MonoBehaviour
             );
 
             // Switch to scanning mode to get current position
-            SetUIState(UIState.Scanning);
+            SetUIState(UIState.Navigating);
             qrScanner?.StartScanning();
         }
         else
@@ -236,7 +279,7 @@ public class NavigationUI : MonoBehaviour
         arNavigator.StopNavigation();
         UpdateStatusText("Navigation stopped");
 
-        SetUIState(UIState.MainMenu);
+        SetUIState(UIState.ChooseLocation);
 
         if (qrScanner != null)
         {
@@ -290,22 +333,28 @@ public class NavigationUI : MonoBehaviour
         {
             var nodes = graphManager.nodes;
             LogToStatus($"WaypointGraphManager has {nodes.Count} waypoints");
+            LogToStatus($"Graph is loaded: {graphManager.IsLoaded}");
+            LogToStatus($"Graph is loading: {graphManager.IsLoading}");
 
             foreach (var node in nodes)
             {
-                LogToStatus($"Waypoint: {node.id}");
+                LogToStatus($"Waypoint: {node.id} - {node.name}");
             }
         }
 
         if (destinationDropdown != null)
         {
             LogToStatus($"Dropdown options: {destinationDropdown.options.Count}");
+            for (int i = 0; i < destinationDropdown.options.Count; i++)
+            {
+                LogToStatus($"Option {i}: {destinationDropdown.options[i].text}");
+            }
         }
     }
 
     public void EnterScanningMode()
     {
-        SetUIState(UIState.Scanning);
+        SetUIState(UIState.ChooseLocation);
         LogToStatus("Entered scanning mode - UI updated");
         if (qrScanner != null)
         {
@@ -320,7 +369,7 @@ public class NavigationUI : MonoBehaviour
 
     public void ExitScanningMode()
     {
-        SetUIState(UIState.MainMenu);
+        SetUIState(UIState.ChooseLocation);
         LogToStatus("Exited scanning mode - UI updated");
     }
 
@@ -368,6 +417,13 @@ public class NavigationUI : MonoBehaviour
             arNavigator.OnNavigationStarted -= HandleNavigationStarted;
             arNavigator.OnNavigationStopped -= HandleNavigationStopped;
         }
+
+        // ADDED: Unsubscribe from graph manager events
+        if (graphManager != null)
+        {
+            graphManager.OnGraphLoadCompleted -= OnGraphLoaded;
+            graphManager.OnGraphLoadError -= OnGraphLoadError;
+        }
     }
 
     System.Collections.IEnumerator DelayedTransition()
@@ -381,7 +437,7 @@ public class NavigationUI : MonoBehaviour
     {
         lastScannedQRCode = qrValue;
 
-        if (currentState == UIState.Scanning && arNavigator.IsNavigating)
+        if (arNavigator.IsNavigating)
         {
             // We're in navigation mode waiting for position
             arNavigator.SetCurrentWaypoint(qrValue);
@@ -410,12 +466,13 @@ public class NavigationUI : MonoBehaviour
     void HandleNavigationStopped()
     {
         // Revert to scanning state
-        SetUIState(UIState.Scanning);
+        SetUIState(UIState.ChooseLocation);
         qrScanner?.StartScanning();
     }
 
     void LogToStatus(string message)
     {
+        Debug.Log($"[NavigationUI] {message}");
         if (statusText != null)
             statusText.text += "\n" + message;
     }
