@@ -9,6 +9,7 @@ namespace WaypointNameSpace
         public string toWaypointId;
         public float distance;
         public float angleFromNorth; // 0°=North, 90°=East, etc.
+        public string description;
 
         [System.NonSerialized]
         public Vector3 direction; // Will be calculated at runtime

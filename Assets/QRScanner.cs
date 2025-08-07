@@ -102,12 +102,6 @@ public class QRScanner : MonoBehaviour
 
     void TryDecodeFromARCamera()
     {
-        if ((Time.time - _lastQRDetectionTime) < scanInterval)
-        {
-            AppendResultLog("Skipping scan...");
-            return;
-        }
-
         if (
             arCameraManager.TryAcquireLatestCpuImage(
                 out UnityEngine.XR.ARSubsystems.XRCpuImage image
@@ -182,15 +176,8 @@ public class QRScanner : MonoBehaviour
         yield return null;
     }
 
-    void ProcessQRResult(string qrText)
+    public void ProcessQRResult(string qrText, bool manual = false)
     {
-        // Prevent duplicate QR processing
-        if (_lastDetectedQRValue == qrText && (Time.time - _lastQRDetectionTime) < 2.0f)
-        {
-            AppendResultLog("Duplicate QR detected, ignoring...");
-            return;
-        }
-
         _lastDetectedQRValue = qrText;
         _lastQRDetectionTime = Time.time;
 
@@ -199,6 +186,7 @@ public class QRScanner : MonoBehaviour
         {
             AppendResultLog($"Valid QR: {qrText}");
             arNavigator.SetCurrentWaypoint(qrText);
+            navigationUI.lastScannedQRCode = qrText;
 
             OnQRCodeScanned?.Invoke(qrText);
         }

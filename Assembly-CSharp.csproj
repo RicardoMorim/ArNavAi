@@ -59,6 +59,7 @@
     <Compile Include="Assets\WaypointGraphManager.cs" />
     <Compile Include="Assets\QRScanner.cs" />
     <Compile Include="Assets\WaypointGraph.cs" />
+    <Compile Include="Assets\TTSInstructionTemplates.cs" />
     <Compile Include="Assets\UnrealSpeechTTS.cs" />
     <Compile Include="Assets\NavigationUI.cs" />
     <Compile Include="Assets\ARNavigator.cs" />

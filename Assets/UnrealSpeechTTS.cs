@@ -7,20 +7,20 @@ public class UnrealSpeechTTS : MonoBehaviour
 {
     [Header("API Settings")]
     [SerializeField]
-    private string apiKey = "";
+    public string apiKey = "";
 
     [SerializeField]
     private string endpointUrl = "https://api.v8.unrealspeech.com/speech"; // Endpoint /speech para áudio completo
 
     [Header("Voice Settings")]
     [SerializeField]
-    private string voiceId = "Sierra";
+    public string voiceId = "Sierra";
 
     [SerializeField]
-    private float speed = 0f;
+    public float speed = 0f;
 
     [SerializeField]
-    private float pitch = 0f;
+    public float pitch = 0f;
 
     public System.Action<AudioClip> OnClipReceived; // Evento disparado quando o áudio é carregado
     public System.Action<string> OnError; // Evento para erros
@@ -163,39 +163,71 @@ public class UnrealSpeechTTS : MonoBehaviour
             yield break;
         }
 
-        using (
-            UnityWebRequest audioRequest = UnityWebRequestMultimedia.GetAudioClip(
-                audioUri,
-                AudioType.MPEG
-            )
-        ) // Assumindo MP3, verificar formato real retornado
-        {
-            Debug.Log($"[UnrealSpeechTTS] Loading audio from: {audioUri}");
-            yield return audioRequest.SendWebRequest();
+        Debug.Log($"[UnrealSpeechTTS] Starting to load audio from: {audioUri}");
 
-            if (audioRequest.result == UnityWebRequest.Result.Success)
+        // Try different audio types in case MPEG doesn't work
+        AudioType[] audioTypesToTry = { AudioType.MPEG, AudioType.WAV, AudioType.OGGVORBIS };
+
+        for (int i = 0; i < audioTypesToTry.Length; i++)
+        {
+            AudioType currentType = audioTypesToTry[i];
+            Debug.Log($"[UnrealSpeechTTS] Attempting to load with AudioType: {currentType}");
+
+            using (
+                UnityWebRequest audioRequest = UnityWebRequestMultimedia.GetAudioClip(
+                    audioUri,
+                    currentType
+                )
+            )
             {
-                AudioClip clip = DownloadHandlerAudioClip.GetContent(audioRequest);
-                if (clip != null)
+                // Add headers that might be required for S3
+                audioRequest.SetRequestHeader("User-Agent", "Unity");
+
+                Debug.Log($"[UnrealSpeechTTS] Sending request to: {audioUri}");
+                yield return audioRequest.SendWebRequest();
+
+                Debug.Log($"[UnrealSpeechTTS] Request completed. Result: {audioRequest.result}");
+                Debug.Log($"[UnrealSpeechTTS] Response code: {audioRequest.responseCode}");
+
+                if (audioRequest.result == UnityWebRequest.Result.Success)
                 {
-                    Debug.Log("[UnrealSpeechTTS] AudioClip loaded successfully.");
-                    OnClipReceived?.Invoke(clip); // Dispara o evento com o clip carregado
+                    Debug.Log(
+                        $"[UnrealSpeechTTS] Request successful, attempting to get AudioClip..."
+                    );
+
+                    AudioClip clip = DownloadHandlerAudioClip.GetContent(audioRequest);
+                    if (clip != null && clip.length > 0)
+                    {
+                        Debug.Log(
+                            $"[UnrealSpeechTTS] AudioClip loaded successfully! Length: {clip.length}s, Frequency: {clip.frequency}, Channels: {clip.channels}"
+                        );
+                        OnClipReceived?.Invoke(clip);
+                        yield break; // Success, exit the loop
+                    }
+                    else
+                    {
+                        Debug.LogWarning(
+                            $"[UnrealSpeechTTS] AudioClip is null or empty with {currentType}. Clip: {clip}, Length: {clip?.length}"
+                        );
+                    }
                 }
                 else
                 {
-                    string errorMsg = "[UnrealSpeechTTS] Failed to get AudioClip from response.";
-                    Debug.LogError(errorMsg);
-                    OnError?.Invoke(errorMsg);
+                    Debug.LogWarning(
+                        $"[UnrealSpeechTTS] Request failed with {currentType}: {audioRequest.error}"
+                    );
+                    Debug.LogWarning(
+                        $"[UnrealSpeechTTS] Response: {audioRequest.downloadHandler?.text}"
+                    );
                 }
             }
-            else
-            {
-                string errorMsg =
-                    $"[UnrealSpeechTTS] Failed to load audio clip: {audioRequest.error}";
-                Debug.LogError(errorMsg);
-                OnError?.Invoke(errorMsg);
-            }
         }
+
+        // If we get here, all audio types failed
+        string finalErrorMsg =
+            "[UnrealSpeechTTS] Failed to load audio clip with all attempted audio types.";
+        Debug.LogError(finalErrorMsg);
+        OnError?.Invoke(finalErrorMsg);
     }
 
     /// <summary>
@@ -274,4 +306,27 @@ public class UnrealSpeechTTS : MonoBehaviour
             );
         }
     }
+
+    public void TestDirectAudioLoad(
+        string audioUri,
+        System.Action<AudioClip> onSuccess,
+        System.Action<string> onError
+    )
+    {
+        Debug.Log($"[UnrealSpeechTTS] Testing direct audio load from: {audioUri}");
+
+        // Set up temporary event handlers
+        var originalOnClipReceived = OnClipReceived;
+        var originalOnError = OnError;
+
+        OnClipReceived = onSuccess;
+        OnError = onError;
+
+        // Start loading
+        StartCoroutine(LoadAudioClip(audioUri));
+
+        // Note: We don't restore the original handlers here because the coroutine is async
+        // In a production system, you might want to handle this differently
+    }
+    
 }

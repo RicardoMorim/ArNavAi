@@ -28,41 +28,89 @@ public class WaypointGraphManager : MonoBehaviour
         **/
 
         // Create waypoints (positions no longer matter for navigation)
-        var entrance = CreateWaypoint("A", "QR_A", Vector3.zero, "Entrance", "Main entrance");
-        var hall = CreateWaypoint("B", "QR_B", Vector3.zero, "Hall", "Main hall");
-        var office = CreateWaypoint("C", "QR_C", Vector3.zero, "Office", "Office room");
-        var stairs1 = CreateWaypoint("D", "QR_D", Vector3.zero, "Stairs1", "Stairs to Floor 2");
+        var entrance = CreateWaypoint(
+            "A",
+            "QR_A",
+            Vector3.zero,
+            "Entrance",
+            "Main entrance with glass doors"
+        );
+        var hall = CreateWaypoint(
+            "B",
+            "QR_B",
+            Vector3.zero,
+            "Hall",
+            "Central corridor with high ceiling"
+        );
+        var office = CreateWaypoint(
+            "C",
+            "QR_C",
+            Vector3.zero,
+            "Office",
+            "Private office with large windows"
+        );
+        var stairs1 = CreateWaypoint(
+            "D",
+            "QR_D",
+            Vector3.zero,
+            "Stairs",
+            "Staircase to second floor"
+        );
         var landing = CreateWaypoint(
             "E",
             "QR_E",
             Vector3.zero,
             "Landing",
-            "Stairs landing Floor 2"
+            "Second floor landing area"
         );
-        var meeting = CreateWaypoint("F", "QR_F", Vector3.zero, "Meeting Room", "Meeting room");
-        var kitchen = CreateWaypoint("G", "QR_G", Vector3.zero, "Kitchen", "Kitchen area");
+        var meeting = CreateWaypoint(
+            "F",
+            "QR_F",
+            Vector3.zero,
+            "Meeting Room",
+            "Conference room with projector"
+        );
+        var kitchen = CreateWaypoint(
+            "G",
+            "QR_G",
+            Vector3.zero,
+            "Kitchen",
+            "Break room with coffee machine"
+        );
 
-        // Floor 1 Connections (North=0°, East=90°)
-        AddConnection(entrance, hall, 5f, 270f); // W
-        AddConnection(hall, entrance, 5f, 180f); // S
-        AddConnection(hall, office, 5f, 0f); // N
-        AddConnection(office, hall, 5f, 180f); // S
-        AddConnection(hall, stairs1, 5f, 90f); // E
-        AddConnection(stairs1, hall, 5f, 270f); // W
+        // Floor 1 Connections with detailed descriptions
+        AddConnection(
+            entrance,
+            hall,
+            5f,
+            270f,
+            "through the main corridor past the reception desk"
+        ); // W
+        AddConnection(hall, entrance, 5f, 180f, "back towards the glass entrance doors"); // S
+        AddConnection(hall, office, 5f, 0f, "down the hallway past the water cooler"); // N
+        AddConnection(office, hall, 5f, 180f, "back into the main hallway"); // S
+        AddConnection(hall, stairs1, 5f, 90f, "towards the stairwell on your right"); // E
+        AddConnection(stairs1, hall, 5f, 270f, "back to the main corridor"); // W
 
-        // Stairs (Up=Y-axis)
-        AddConnection(stairs1, landing, 3.5f, UP_ANGLE); // Up is encoded as East (90°) but will be handled specially
-        AddConnection(landing, stairs1, 3.5f, DOWN_ANGLE); // Down is West (270°)
+        // Stairs with vertical descriptions
+        AddConnection(stairs1, landing, 3.5f, UP_ANGLE, "up the stairs to the second floor");
+        AddConnection(landing, stairs1, 3.5f, DOWN_ANGLE, "down the stairs to the ground floor");
 
-        // Floor 2 Connections
-        AddConnection(landing, meeting, 5f, 0f); // N
-        AddConnection(meeting, landing, 5f, 180f); // S
-        AddConnection(landing, kitchen, 5f, 270f); // W
-        AddConnection(kitchen, landing, 5f, 90f); // E
+        // Floor 2 Connections with detailed descriptions
+        AddConnection(landing, meeting, 5f, 0f, "straight ahead past the elevator"); // N
+        AddConnection(meeting, landing, 5f, 180f, "back to the stairway landing"); // S
+        AddConnection(landing, kitchen, 5f, 270f, "to your left down the side corridor"); // W
+        AddConnection(kitchen, landing, 5f, 90f, "back towards the main landing"); // E
 
-        // Branching path
-        AddConnection(meeting, kitchen, 7f, 225f); // SW
-        AddConnection(kitchen, meeting, 7f, 45f); // NE
+        // Branching path with specific route description
+        AddConnection(
+            meeting,
+            kitchen,
+            7f,
+            225f,
+            "through the connecting hallway past the supply closet"
+        ); // SW
+        AddConnection(kitchen, meeting, 7f, 45f, "via the shortcut corridor past the printer area"); // NE
 
         nodes.AddRange(new[] { entrance, hall, office, stairs1, landing, meeting, kitchen });
 
@@ -95,17 +143,19 @@ public class WaypointGraphManager : MonoBehaviour
         {
             id = id,
             qrCodeValue = qrCodeValue,
-            position = position, // Position only used for debugging now
+            position = position,
             name = name,
             description = description,
         };
     }
 
+    // Updated to include connection description
     void AddConnection(
         WaypointGraphNode from,
         WaypointGraphNode to,
         float distance,
-        float angleDegrees
+        float angleDegrees,
+        string connectionDescription
     )
     {
         Vector3 dir;
@@ -129,6 +179,7 @@ public class WaypointGraphManager : MonoBehaviour
                 distance = distance,
                 angleFromNorth = angleDegrees,
                 direction = dir.normalized,
+                description = connectionDescription, // Store the path description
             }
         );
     }

@@ -141,13 +141,115 @@ public class ARNavigator : MonoBehaviour
 
     private void OnTTSCompleted(AudioClip clip)
     {
-        LogDebug($"TTS AudioClip received. Length: {clip?.length}s");
-        isTTSActive = false; // Reset flag when TTS completes
+        Debug.Log($"[NAVIGATION TTS] AudioClip received. Length: {clip?.length}s");
 
-        if (ttsManager?.audioSource != null && clip != null)
+        // Basic validation
+        if (ttsManager?.audioSource == null)
         {
-            ttsManager.audioSource.PlayOneShot(clip);
-            LogDebug($"PlayOneShot called. Volume: {ttsManager.audioSource.volume}");
+            Debug.LogError("[NAVIGATION TTS] AudioSource is null!");
+            isTTSActive = false;
+            return;
+        }
+
+        if (clip == null)
+        {
+            Debug.LogError("[NAVIGATION TTS] AudioClip is null!");
+            isTTSActive = false;
+            return;
+        }
+
+        // Simple auto-fixes (same as your test methods)
+        if (ttsManager.audioSource.volume < 0.1f)
+        {
+            ttsManager.audioSource.volume = 0.8f;
+        }
+
+        if (ttsManager.audioSource.mute)
+        {
+            ttsManager.audioSource.mute = false;
+        }
+
+        // Simple playback - exactly like your working test methods
+        Debug.Log("[NAVIGATION TTS] Playing audio clip...");
+        ttsManager.audioSource.PlayOneShot(clip);
+
+        // Reset TTS state after a reasonable delay
+        StartCoroutine(ResetTTSStateAfterDelay(clip.length + 0.5f));
+    }
+
+    private System.Collections.IEnumerator ResetTTSStateAfterDelay(float delay)
+    {
+        yield return new WaitForSeconds(delay);
+        isTTSActive = false;
+        Debug.Log("[NAVIGATION TTS] TTS state reset after playback completion");
+    }
+
+    private System.Collections.IEnumerator CheckNavigationPlaybackStatusWithTimeout()
+    {
+        yield return new WaitForSeconds(0.1f);
+
+        bool isPlayingAfterStart = false;
+        if (ttsManager?.audioSource != null)
+        {
+            isPlayingAfterStart = ttsManager.audioSource.isPlaying;
+            Debug.Log($"[NAVIGATION TTS] Playback verification - isPlaying: {isPlayingAfterStart}");
+
+            if (!isPlayingAfterStart)
+            {
+                Debug.LogWarning("[NAVIGATION TTS] Audio does not appear to be playing!");
+            }
+            else
+            {
+                Debug.Log("[NAVIGATION TTS] Audio playback confirmed!");
+            }
+        }
+
+        // Wait a bit longer and then FORCE reset the TTS flag to prevent stuck state
+        yield return new WaitForSeconds(3.0f); // Wait max 3 seconds
+
+        if (isTTSActive)
+        {
+            Debug.LogWarning(
+                "[NAVIGATION TTS] Force resetting isTTSActive flag after timeout to prevent stuck state"
+            );
+            isTTSActive = false;
+        }
+
+        // Double-check if audio is still "playing" but silent
+        if (ttsManager?.audioSource != null && ttsManager.audioSource.isPlaying)
+        {
+            Debug.Log(
+                $"[NAVIGATION TTS] Audio still playing after 3 seconds. Volume: {ttsManager.audioSource.volume}"
+            );
+
+            // If it's been playing for 3+ seconds but we suspect it's stuck, force stop it
+            if (ttsManager.audioSource.clip != null && ttsManager.audioSource.clip.length < 2.0f)
+            {
+                Debug.LogWarning(
+                    "[NAVIGATION TTS] Short clip still playing after 3 seconds - forcing stop to prevent stuck state"
+                );
+                ttsManager.audioSource.Stop();
+            }
+        }
+    }
+
+    private System.Collections.IEnumerator CheckNavigationPlaybackStatus()
+    {
+        yield return new WaitForSeconds(0.1f);
+
+        if (ttsManager?.audioSource != null)
+        {
+            Debug.Log(
+                $"[NAVIGATION TTS] Playback verification - isPlaying: {ttsManager.audioSource.isPlaying}"
+            );
+            if (!ttsManager.audioSource.isPlaying)
+            {
+                Debug.LogWarning("[NAVIGATION TTS] Audio does not appear to be playing!");
+            }
+            else
+            {
+                Debug.Log("[NAVIGATION TTS] Audio playback confirmed!");
+            }
         }
     }
 
@@ -174,24 +276,118 @@ public class ARNavigator : MonoBehaviour
         if (Time.time - lastTTSAnnouncementTime < minTTSInterval)
         {
             LogDebug($"TTS announcement skipped (too soon): {message}");
-            return; // Evita spam
+            return;
         }
 
-        LogDebug($"Sending TTS request: {message}");
-        isTTSActive = true;
-        ttsManager.Speak(message);
+        LogDebug($"Starting direct TTS request: {message}");
+        StartCoroutine(DirectTTSRequest(message));
         lastTTSAnnouncementTime = Time.time;
+    }
+
+    private System.Collections.IEnumerator DirectTTSRequest(string text)
+    {
+        isTTSActive = true;
+
+        // Build the JSON request (copied from your UnrealSpeechTTS.cs)
+        string jsonData =
+            $"{{\"Text\":\"{text}\",\"VoiceId\":\"{ttsManager.voiceId}\",\"OutputFormat\":\"uri\",\"Speed\":{ttsManager.speed.ToString(System.Globalization.CultureInfo.InvariantCulture)},\"Pitch\":{ttsManager.pitch.ToString(System.Globalization.CultureInfo.InvariantCulture)}}}";
+
+        byte[] postData = System.Text.Encoding.UTF8.GetBytes(jsonData);
+
+        // Make API request
+        using (
+            UnityEngine.Networking.UnityWebRequest request =
+                new UnityEngine.Networking.UnityWebRequest(
+                    "https://api.v8.unrealspeech.com/speech",
+                    "POST"
+                )
+        )
+        {
+            request.uploadHandler = new UnityEngine.Networking.UploadHandlerRaw(postData);
+            request.downloadHandler = new UnityEngine.Networking.DownloadHandlerBuffer();
+            request.SetRequestHeader("Authorization", $"Bearer {ttsManager.apiKey}");
+            request.SetRequestHeader("Content-Type", "application/json");
+
+            LogDebug("Sending TTS API request...");
+            yield return request.SendWebRequest();
+
+            if (request.result != UnityEngine.Networking.UnityWebRequest.Result.Success)
+            {
+                LogDebug($"TTS API failed: {request.error}");
+                isTTSActive = false;
+                yield break;
+            }
+
+            // Parse response
+            string response = request.downloadHandler.text;
+            LogDebug("TTS API response received, parsing...");
+
+            var ttsResponse = JsonUtility.FromJson<TTSResponse>(response);
+            if (ttsResponse != null && !string.IsNullOrEmpty(ttsResponse.AudioUri))
+            {
+                LogDebug($"Got audio URI: {ttsResponse.AudioUri}");
+                // Load and play audio directly
+                yield return StartCoroutine(LoadAndPlayAudio(ttsResponse.AudioUri));
+            }
+            else
+            {
+                LogDebug("No audio URI in response");
+            }
+        }
+
+        isTTSActive = false;
+    }
+
+    private System.Collections.IEnumerator LoadAndPlayAudio(string audioUri)
+    {
+        LogDebug($"Loading audio from: {audioUri}");
+
+        using (
+            var audioRequest = UnityEngine.Networking.UnityWebRequestMultimedia.GetAudioClip(
+                audioUri,
+                UnityEngine.AudioType.MPEG
+            )
+        )
+        {
+            yield return audioRequest.SendWebRequest();
+
+            if (audioRequest.result == UnityEngine.Networking.UnityWebRequest.Result.Success)
+            {
+                AudioClip clip = UnityEngine.Networking.DownloadHandlerAudioClip.GetContent(
+                    audioRequest
+                );
+                if (clip != null && clip.length > 0)
+                {
+                    LogDebug($"Audio loaded successfully, playing... Length: {clip.length}s");
+
+                    // Simple playback
+                    if (ttsManager.audioSource.volume < 0.1f)
+                        ttsManager.audioSource.volume = 0.8f;
+
+                    ttsManager.audioSource.PlayOneShot(clip);
+
+                    // Wait for audio to finish
+                    yield return new WaitForSeconds(clip.length + 0.5f);
+                    LogDebug("Audio playback completed");
+                }
+                else
+                {
+                    LogDebug("Failed to get valid audio clip");
+                }
+            }
+            else
+            {
+                LogDebug($"Failed to load audio: {audioRequest.error}");
+            }
+        }
     }
 
     void Update()
     {
         UpdateCompassState();
 
-        if (isNavigating && activeArrow != null)
-        {
-            UpdateArrowPosition();
-            SmoothArrowRotation();
-        }
+        UpdateArrowPosition();
+        SmoothArrowRotation();
     }
 
     #region Compass Management
@@ -306,6 +502,36 @@ public class ARNavigator : MonoBehaviour
         }
     }
 
+    // Modify the StartNavigation method to allow starting without current waypoint
+    public void StartNavigation(string targetDestinationId)
+    {
+        LogDebug($"StartNavigation called with destination: {targetDestinationId}");
+
+        destinationId = targetDestinationId;
+        isNavigating = true;
+
+        // If we don't have a current waypoint yet, wait for QR scan
+        if (string.IsNullOrEmpty(currentWaypointId))
+        {
+            LogDebug("Navigation started - waiting for QR scan to determine current position");
+            OnNavigationStarted?.Invoke();
+            return;
+        }
+
+        if (currentWaypointId == targetDestinationId)
+        {
+            LogDebug("Already at destination");
+            StopNavigation();
+            return;
+        }
+
+        LogDebug($"Starting navigation: {currentWaypointId} → {destinationId}");
+        UpdateNavigationFromCurrentPosition();
+        OnNavigationStarted?.Invoke();
+        LogDebug("Navigation started successfully");
+    }
+
+    // Modify SetCurrentWaypoint to trigger navigation if already started
     public void SetCurrentWaypoint(string qrValue)
     {
         LogDebug($"SetCurrentWaypoint called with QR: {qrValue}");
@@ -321,42 +547,23 @@ public class ARNavigator : MonoBehaviour
         currentWaypointId = node.id;
         LogDebug($"Current waypoint changed: {previousWaypoint} → {node.id} ({node.name})");
 
-        // If we're navigating, update the arrow for the new current position
+        // If navigation is active but was waiting for position, start it now
         if (isNavigating && !string.IsNullOrEmpty(destinationId))
         {
-            LogDebug("Already navigating - updating arrow from new position");
+            if (currentWaypointId == destinationId)
+            {
+                LogDebug("Already at destination!");
+                StopNavigation();
+                return;
+            }
+
+            LogDebug("Position set - starting navigation with arrow");
             UpdateNavigationFromCurrentPosition();
         }
         else
         {
-            LogDebug("Not currently navigating - waypoint set for future navigation");
+            LogDebug("Position set for future navigation");
         }
-    }
-
-    public void StartNavigation(string targetDestinationId)
-    {
-        LogDebug($"StartNavigation called with destination: {targetDestinationId}");
-
-        if (string.IsNullOrEmpty(currentWaypointId))
-        {
-            LogDebug("Error: No current waypoint set");
-            return;
-        }
-
-        if (currentWaypointId == targetDestinationId)
-        {
-            LogDebug("Already at destination");
-            return;
-        }
-
-        destinationId = targetDestinationId;
-        isNavigating = true;
-
-        LogDebug($"Starting navigation: {currentWaypointId} → {destinationId}");
-
-        UpdateNavigationFromCurrentPosition();
-        OnNavigationStarted?.Invoke();
-        LogDebug("Navigation started successfully");
     }
 
     public void StopNavigation()
@@ -372,6 +579,11 @@ public class ARNavigator : MonoBehaviour
 
     public void UpdateNavigationFromCurrentPosition()
     {
+        LogDebug($"UpdateNavigationFromCurrentPosition called");
+        LogDebug($"isNavigating: {isNavigating}");
+        LogDebug($"currentWaypointId: {currentWaypointId}");
+        LogDebug($"destinationId: {destinationId}");
+
         if (
             !isNavigating
             || string.IsNullOrEmpty(currentWaypointId)
@@ -393,6 +605,7 @@ public class ARNavigator : MonoBehaviour
         }
 
         // Find the next waypoint in the path
+        LogDebug("Finding next connection to destination...");
         var nextConnection = GetNextConnectionToDestination();
         if (nextConnection == null)
         {
@@ -401,15 +614,28 @@ public class ARNavigator : MonoBehaviour
             return;
         }
 
+        LogDebug($"Next connection found: {nextConnection.toWaypointId}");
+
         // Create or update arrow
+        LogDebug("About to create/update arrow...");
         CreateOrUpdateArrow(nextConnection);
+        LogDebug("Arrow creation/update completed");
     }
 
     WaypointConnection GetNextConnectionToDestination()
     {
+        LogDebug(
+            $"GetNextConnectionToDestination: current={currentWaypointId}, destination={destinationId}"
+        );
+
         var currentNode = graphManager.GetNodeById(currentWaypointId);
         if (currentNode == null)
+        {
+            LogDebug($"Current node not found: {currentWaypointId}");
             return null;
+        }
+
+        LogDebug($"Current node found: {currentNode.name}");
 
         // Simple approach: find direct connection to destination
         var directConnection = currentNode.GetConnectionTo(destinationId);
@@ -419,16 +645,31 @@ public class ARNavigator : MonoBehaviour
             return directConnection;
         }
 
+        LogDebug("No direct connection, finding path...");
+
         // If no direct connection, find the first connection in a path to destination
         var path = FindPath(currentWaypointId, destinationId);
+        LogDebug($"Path found with {path.Count} nodes");
+
         if (path.Count > 1)
         {
             string nextWaypointId = path[1].id;
             var connection = currentNode.GetConnectionTo(nextWaypointId);
             LogDebug($"Next waypoint in path: {nextWaypointId}");
+
+            if (connection != null)
+            {
+                LogDebug($"Connection to next waypoint found: angle={connection.angleFromNorth}");
+            }
+            else
+            {
+                LogDebug($"ERROR: No connection found to next waypoint {nextWaypointId}");
+            }
+
             return connection;
         }
 
+        LogDebug("No valid path found");
         return null;
     }
 
@@ -517,25 +758,6 @@ public class ARNavigator : MonoBehaviour
                 // Vector3.up é usado como o vetor 'up' padrão para evitar rotação de bancada (roll).
                 targetArrowRotation = Quaternion.LookRotation(targetWorldDirection, Vector3.up);
 
-                // --- TTS APRIMORADO: Anunciar destino dinamicamente com instrução variada ---
-                // Obter o nó de destino para obter o nome e descrição
-                var targetNode = graphManager.GetNodeById(connection.toWaypointId);
-                string targetName = targetNode?.name ?? "destination";
-                string targetDescription = targetNode?.description; // Obter a descrição
-
-                // Gerar a instrução descritiva variada, incluindo a descrição se existir
-                string dynamicInstruction = GenerateDirectionInstruction(
-                    connection.angleFromNorth,
-                    targetName,
-                    targetDescription // Passar a descrição
-                );
-
-                if (Time.time - lastTTSAnnouncementTime >= minTTSInterval)
-                {
-                    // Anunciar usando TTS
-                    AnnounceWithTTS(dynamicInstruction);
-                }
-                // --- FIM DO TTS APRIMORADO ---
                 // --- Fim da definição da rotação alvo ---
                 LogDebug(
                     $"Horizontal arrow target rotation set to point towards world direction: ({targetWorldDirection.x:F3}, {targetWorldDirection.y:F3}, {targetWorldDirection.z:F3})"
@@ -552,6 +774,21 @@ public class ARNavigator : MonoBehaviour
         }
         // --- Fim da modificação para suavização ---
 
+        // --- TTS APRIMORADO: Anunciar destino dinamicamente com instrução variada ---
+        // Obter o nó de destino para obter o nome e descrição
+        var targetNode = graphManager.GetNodeById(connection.toWaypointId);
+        string targetName = targetNode?.name ?? "destination";
+        string targetDescription = targetNode?.description; // Obter a descrição
+
+        // Gerar a instrução descritiva variada, incluindo a descrição se existir
+        string dynamicInstruction = GenerateEnhancedInstruction(connection);
+
+        if (Time.time - lastTTSAnnouncementTime >= minTTSInterval)
+        {
+            // Anunciar usando TTS
+            AnnounceWithTTS(dynamicInstruction);
+        }
+        // --- FIM DO TTS APRIMORADO ---
         activeArrow.SetActive(true);
         LogDebug(
             $"Arrow activated. Active in hierarchy: {activeArrow.gameObject.activeInHierarchy}"
@@ -768,170 +1005,165 @@ public class ARNavigator : MonoBehaviour
         }
     }
 
-    string GenerateDirectionInstruction(
-        float targetBearing,
-        string destinationName,
-        string destinationDescription = null
-    )
+    string GenerateEnhancedInstruction(WaypointConnection connection)
     {
-        string finalInstruction;
+        var targetNode = graphManager.GetNodeById(connection.toWaypointId);
+        if (targetNode == null)
+            return "Continue ahead";
 
-        if (!compassWorking)
+        // 1. Get direction word
+        string directionKey = GetDirectionKey(connection.angleFromNorth);
+        string[] directionOptions = TTSInstructionTemplates.DirectionVariations[directionKey];
+        string selectedDirection = directionOptions[
+            UnityEngine.Random.Range(0, directionOptions.Length)
+        ];
+
+        // 2. Select random templates
+        string movementTemplate = TTSInstructionTemplates.MovementTemplates[
+            UnityEngine.Random.Range(0, TTSInstructionTemplates.MovementTemplates.Length)
+        ];
+
+        string connectorPhrase = TTSInstructionTemplates.ConnectorPhrases[
+            UnityEngine.Random.Range(0, TTSInstructionTemplates.ConnectorPhrases.Length)
+        ];
+
+        string destinationTemplate = TTSInstructionTemplates.DestinationTemplates[
+            UnityEngine.Random.Range(0, TTSInstructionTemplates.DestinationTemplates.Length)
+        ];
+
+        // 3. Build the instruction parts
+        string movementPart;
+        if (connection.IsVertical)
         {
-            // Se o compass não estiver funcionando, dá uma instrução genérica
-            LogDebug("Compass not working, generating generic TTS instruction.");
-            // Seleciona um template de descrição ou usa o fallback
-            string descriptionPart = _noDescriptionTemplate; // Default if no description or compass
-            if (!string.IsNullOrEmpty(destinationDescription))
-            {
-                // Usar um template simples para nome + descrição sem direção
-                // Seleciona um template de descrição aleatório
-                string descTemplate = _descriptionTemplates[
-                    UnityEngine.Random.Range(0, _descriptionTemplates.Length)
-                ];
-                descriptionPart = string.Format(
-                    descTemplate,
-                    destinationName,
-                    destinationDescription
-                );
-            }
-            else
-            {
-                // Sem descrição e sem bússola, apenas o nome do destino
-                descriptionPart = string.Format(_noDescriptionTemplate, destinationName);
-            }
-            // Instrução genérica simples seguida pela parte do nome/descrição
-            finalInstruction = $"Please proceed towards {descriptionPart}";
+            // For vertical movement, don't use connection description in movement part
+            movementPart = string.Format(movementTemplate, selectedDirection, "");
         }
         else
         {
-            // --- Calcular a direção relativa ---
-            float currentHeading = Input.compass.trueHeading;
-            float relativeAngle = targetBearing - currentHeading;
-            // Normalizar para o intervalo [-180, 180]
-            relativeAngle = (relativeAngle + 180f) % 360f - 180f;
-
-            // --- Determinar a palavra de direção relativa ---
-            string relativeDirectionWord;
-            // Usar termos mais naturais em vez de ângulos absolutos
-            if (relativeAngle >= -15f && relativeAngle <= 15f)
-            {
-                // Muito pequena diferença, considerar "em frente"
-                // Escolher entre variações para frente
-                string[] forwardOptions = { "straight ahead", "forward", "directly ahead" };
-                relativeDirectionWord = forwardOptions[
-                    UnityEngine.Random.Range(0, forwardOptions.Length)
-                ];
-            }
-            else if (relativeAngle > 15f && relativeAngle <= 45f)
-            {
-                string[] forwardRightOptions =
-                {
-                    "slightly to your right",
-                    "a bit right",
-                    "just right of center",
-                };
-                relativeDirectionWord = forwardRightOptions[
-                    UnityEngine.Random.Range(0, forwardRightOptions.Length)
-                ];
-            }
-            else if (relativeAngle > 45f && relativeAngle <= 135f)
-            {
-                string[] rightOptions = { "sharply right", "to your right", "rightwards" };
-                relativeDirectionWord = rightOptions[
-                    UnityEngine.Random.Range(0, rightOptions.Length)
-                ];
-            }
-            else if (relativeAngle > 135f && relativeAngle <= 165f)
-            {
-                string[] backRightOptions =
-                {
-                    "sharply back right",
-                    "behind and to the right",
-                    "back right",
-                };
-                relativeDirectionWord = backRightOptions[
-                    UnityEngine.Random.Range(0, backRightOptions.Length)
-                ];
-            }
-            else if (relativeAngle > 165f || relativeAngle <= -165f)
-            {
-                string[] backOptions =
-                {
-                    "behind you",
-                    "back the way you came",
-                    "turn around and go back",
-                };
-                relativeDirectionWord = backOptions[
-                    UnityEngine.Random.Range(0, backOptions.Length)
-                ];
-            }
-            else if (relativeAngle > -165f && relativeAngle <= -135f)
-            {
-                string[] backLeftOptions =
-                {
-                    "sharply back left",
-                    "behind and to the left",
-                    "back left",
-                };
-                relativeDirectionWord = backLeftOptions[
-                    UnityEngine.Random.Range(0, backLeftOptions.Length)
-                ];
-            }
-            else if (relativeAngle > -135f && relativeAngle <= -45f)
-            {
-                string[] leftOptions = { "sharply left", "to your left", "leftwards" };
-                relativeDirectionWord = leftOptions[
-                    UnityEngine.Random.Range(0, leftOptions.Length)
-                ];
-            }
-            else // if (relativeAngle > -45f && relativeAngle < -15f)
-            {
-                string[] forwardLeftOptions =
-                {
-                    "slightly to your left",
-                    "a bit left",
-                    "just left of center",
-                };
-                relativeDirectionWord = forwardLeftOptions[
-                    UnityEngine.Random.Range(0, forwardLeftOptions.Length)
-                ];
-            }
-
-            // --- Construir a instrução final ---
-            // 1. Selecionar um template de direção aleatório
-            string directionTemplate = _directionTemplates[
-                UnityEngine.Random.Range(0, _directionTemplates.Length)
-            ];
-
-            // 2. Formatar o template de direção com a palavra de direção
-            string directionalPart = string.Format(directionTemplate, relativeDirectionWord);
-
-            // 3. Preparar a parte do destino (nome + descrição opcional)
-            string destinationPart;
-            if (!string.IsNullOrEmpty(destinationDescription))
-            {
-                // Selecionar um template de descrição aleatório
-                string descTemplate = _descriptionTemplates[
-                    UnityEngine.Random.Range(0, _descriptionTemplates.Length)
-                ];
-                destinationPart = string.Format(
-                    descTemplate,
-                    destinationName,
-                    destinationDescription
-                );
-            }
-            else
-            {
-                // Usar o template fallback se não houver descrição
-                destinationPart = string.Format(_noDescriptionTemplate, destinationName);
-            }
-
-            // 4. Combinar as partes
-            finalInstruction = $"{directionalPart} {destinationPart}";
+            // For horizontal movement, include the connection description
+            string connectionDesc = !string.IsNullOrEmpty(connection.description)
+                ? connection.description
+                : "";
+            movementPart = string.Format(movementTemplate, selectedDirection, connectionDesc);
         }
 
-        LogDebug($"[TTS] Generated instruction: {finalInstruction}");
-        return finalInstruction;
+        string destinationPart = string.Format(
+            destinationTemplate,
+            targetNode.name,
+            targetNode.description
+        );
+
+        // 4. Combine everything
+        string fullInstruction = $"{movementPart.Trim()} {connectorPhrase} {destinationPart}";
+
+        // Clean up any double spaces
+        fullInstruction = System
+            .Text.RegularExpressions.Regex.Replace(fullInstruction, @"\s+", " ")
+            .Trim();
+
+        LogDebug($"[Enhanced TTS] Generated: {fullInstruction}");
+        return fullInstruction;
+    }
+
+    string GetDirectionKey(float angleFromNorth)
+    {
+        if (Mathf.Approximately(angleFromNorth, WaypointGraphManager.UP_ANGLE))
+            return "up";
+        if (Mathf.Approximately(angleFromNorth, WaypointGraphManager.DOWN_ANGLE))
+            return "down";
+
+        if (!compassWorking)
+        {
+            return "straight"; // Fallback when compass isn't working
+        }
+
+        // Calculate relative angle from current heading
+        float currentHeading = Input.compass.trueHeading;
+        float relativeAngle = angleFromNorth - currentHeading;
+
+        // Normalize to [-180, 180]
+        relativeAngle = (relativeAngle + 180f) % 360f - 180f;
+
+        // Map to direction keys
+        if (relativeAngle >= -15f && relativeAngle <= 15f)
+            return "straight";
+        else if (relativeAngle > 15f && relativeAngle <= 45f)
+            return "slight_right";
+        else if (relativeAngle > 45f && relativeAngle <= 135f)
+            return "right";
+        else if (relativeAngle > 135f && relativeAngle <= 165f)
+            return "back_right";
+        else if (relativeAngle > 165f || relativeAngle <= -165f)
+            return "back";
+        else if (relativeAngle > -165f && relativeAngle <= -135f)
+            return "back_left";
+        else if (relativeAngle > -135f && relativeAngle <= -45f)
+            return "left";
+        else
+            return "slight_left"; // -45f to -15f
+    }
+
+    // Test TTS with a simple phrase
+    public void TestTTS()
+    {
+        Debug.Log("[ARNavigator] Testing TTS...");
+
+        // Set up event handlers temporarily
+        var originalOnClipReceived = ttsManager.OnClipReceived;
+        var originalOnError = ttsManager.OnError;
+
+        ttsManager.OnClipReceived = (clip) =>
+        {
+            Debug.Log("[ARNavigator] TTS test clip received, playing...");
+            ttsManager.audioSource.PlayOneShot(clip);
+            LogDebug($"TTS test PlayOneShot called. Volume: {ttsManager.audioSource.volume}");
+            // Restore original handlers
+            ttsManager.OnClipReceived = originalOnClipReceived;
+            ttsManager.OnError = originalOnError;
+        };
+
+        ttsManager.OnError = (error) =>
+        {
+            Debug.LogError($"[ARNavigator] TTS test failed: {error}");
+            // Restore original handlers
+            ttsManager.OnClipReceived = originalOnClipReceived;
+            ttsManager.OnError = originalOnError;
+        };
+
+        ttsManager.Speak("Testing text to speech audio playback");
+    }
+
+    // Direct S3 URL test
+    public void TestS3Audio()
+    {
+        Debug.Log("[ARNavigator] Testing direct S3 audio loading...");
+        string testS3Url =
+            "https://unreal-expire-in-90-days.s3-us-west-2.amazonaws.com/62d8bdbc-93f5-4810-a486-e5a79c891375-0.mp3";
+        ttsManager.TestDirectAudioLoad(
+            testS3Url,
+            (clip) =>
+            {
+                Debug.Log("[ARNavigator] S3 test clip received, playing...");
+                ttsManager.audioSource.PlayOneShot(clip);
+                LogDebug($"S3 test PlayOneShot called. Volume: {ttsManager.audioSource.volume}");
+            },
+            (error) =>
+            {
+                Debug.LogError($"[ARNavigator] S3 test failed: {error}");
+            }
+        );
+    }
+
+    // Add this method to ARNavigator for manual recovery
+    public void ForceResetTTSState()
+    {
+        Debug.Log("[ARNavigator] Force resetting TTS state...");
+        isTTSActive = false;
+
+        if (ttsManager?.audioSource != null)
+        {
+            ttsManager.audioSource.Stop();
+            Debug.Log("[ARNavigator] AudioSource stopped and TTS state reset");
+        }
     }
 }

@@ -61,7 +61,7 @@ public class NavigationUI : MonoBehaviour
     private GameObject navigationPanel;
 
     private List<WaypointGraphNode> availableDestinations = new List<WaypointGraphNode>();
-    private string lastScannedQRCode = null;
+    public string lastScannedQRCode = null;
 
     void Start()
     {
@@ -89,7 +89,7 @@ public class NavigationUI : MonoBehaviour
 
         // Initialize UI
         PopulateDestinations();
-        SetUIState(UIState.Scanning);
+        SetUIState(UIState.ChooseLocation);
         qrScanner?.StartScanning();
     }
 
@@ -207,26 +207,20 @@ public class NavigationUI : MonoBehaviour
             return;
         }
 
-        // Ensure current waypoint is set before starting navigation
-        if (!string.IsNullOrEmpty(lastScannedQRCode))
-        {
-            arNavigator.SetCurrentWaypoint(lastScannedQRCode);
-        }
-
         int selectedIndex = destinationDropdown.value;
         if (selectedIndex >= 0 && selectedIndex < availableDestinations.Count)
         {
             var destinationNode = availableDestinations[selectedIndex];
+
+            // Start navigation without current position
             arNavigator.StartNavigation(destinationNode.id);
-            UpdateStatusText($"Navigation started to {destinationNode.name}");
+            UpdateStatusText(
+                $"Navigation to {destinationNode.name} started. Please scan a QR code to set your current location."
+            );
 
-            SetUIState(UIState.Navigating);
-
-            if (qrScanner != null)
-            {
-                qrScanner.StartScanning();
-                LogToStatus("QR scanning started with navigation.");
-            }
+            // Switch to scanning mode to get current position
+            SetUIState(UIState.Scanning);
+            qrScanner?.StartScanning();
         }
         else
         {
@@ -385,15 +379,23 @@ public class NavigationUI : MonoBehaviour
 
     void HandleQRCodeScanned(string qrValue)
     {
-        lastScannedQRCode = qrValue; // Store the last scanned QR
+        lastScannedQRCode = qrValue;
 
-        if (currentState != UIState.Navigating)
+        if (currentState == UIState.Scanning && arNavigator.IsNavigating)
         {
+            // We're in navigation mode waiting for position
+            arNavigator.SetCurrentWaypoint(qrValue);
+            SetUIState(UIState.Navigating);
+            UpdateStatusText("Position set! Navigation active.");
+        }
+        else if (currentState != UIState.Navigating)
+        {
+            // Old behavior for other states
             StartCoroutine(DelayedTransition());
         }
         else
         {
-            // Just update position without changing UI state
+            // Just update position during navigation
             arNavigator.SetCurrentWaypoint(qrValue);
         }
     }
@@ -416,5 +418,30 @@ public class NavigationUI : MonoBehaviour
     {
         if (statusText != null)
             statusText.text += "\n" + message;
+    }
+
+    // Audio testing methods
+    public void TestTTS()
+    {
+        if (arNavigator != null)
+        {
+            arNavigator.TestTTS();
+        }
+        else
+        {
+            Debug.LogWarning("[NavigationUI] Cannot test TTS: ARNavigator reference is null");
+        }
+    }
+
+    public void TestS3Audio()
+    {
+        if (arNavigator != null)
+        {
+            arNavigator.TestS3Audio();
+        }
+        else
+        {
+            Debug.LogWarning("[NavigationUI] Cannot test S3 audio: ARNavigator reference is null");
+        }
     }
 }
