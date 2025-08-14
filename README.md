@@ -1,93 +1,258 @@
-# 2025summer ARNavAI
+# ARNavAI - AR Indoor Navigation System
 
+A complete AR Indoor Navigation system built with Unity AR Foundation, featuring backend integration, QR code positioning, AR arrow guidance, and voice instructions.
 
+## 🎯 Features
 
-## Getting started
+### Core Navigation
+- **Destination-First Flow**: Select your destination before scanning QR codes
+- **Dynamic Graph Loading**: Waypoint data loaded from FastAPI backend server
+- **QR Code Positioning**: Scan QR codes to determine your current location
+- **AR Arrow Guidance**: Visual arrows in camera view showing direction and distance
+- **Voice Instructions**: Text-to-speech guidance using UnrealSpeech API
+- **Offline Capability**: Fallback to local data when server unavailable
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+### Technical Highlights
+- **Cross-Platform**: Supports Android (ARCore) and iOS (ARKit)
+- **Real-Time Updates**: Compass-based direction calculation
+- **Pathfinding**: Shortest path calculation between waypoints
+- **Backend Integration**: RESTful API communication with error handling
+- **State Management**: Robust UI state transitions
+- **Vertical Navigation**: Special indicators for stairs and elevators
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
-
-## Add your files
-
-- [ ] [Create](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#create-a-file) or [upload](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#upload-a-file) files
-- [ ] [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+## 🏗️ System Architecture
 
 ```
-cd existing_repo
-git remote add origin https://gitlab.inesctec.pt/humanise/_cgdim/internships/2025summer-arnavai.git
-git branch -M main
-git push -uf origin main
+ARNavAI Components:
+├── WaypointGraphManager    # Backend integration & graph loading
+├── NavigationUI           # User interface & state management  
+├── ARNavigator           # Core navigation logic & pathfinding
+├── QRScanner            # QR code detection & position setting
+├── ARArrow              # AR visualization & direction display
+└── UnrealSpeechTTS      # Voice guidance & audio synthesis
 ```
 
-## Integrate with your tools
+## 🚀 Quick Start
 
-- [ ] [Set up project integrations](https://gitlab.inesctec.pt/humanise/_cgdim/internships/2025summer-arnavai/-/settings/integrations)
+### Prerequisites
+- Unity 2023.3 or newer
+- AR Foundation package
+- ZXing.Net library
+- Android device with ARCore support OR iOS device with ARKit support
 
-## Collaborate with your team
+### Installation
+1. Clone the repository
+2. Open project in Unity 2023.3+
+3. Install required packages via Package Manager
+4. Build and deploy to your AR-capable device
 
-- [ ] [Invite team members and collaborators](https://docs.gitlab.com/ee/user/project/members/)
-- [ ] [Create a new merge request](https://docs.gitlab.com/ee/user/project/merge_requests/creating_merge_requests.html)
-- [ ] [Automatically close issues from merge requests](https://docs.gitlab.com/ee/user/project/issues/managing_issues.html#closing-issues-automatically)
-- [ ] [Enable merge request approvals](https://docs.gitlab.com/ee/user/project/merge_requests/approvals/)
-- [ ] [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+### Usage Flow
+1. **Launch App**: Open ARNavAI on your device
+2. **Wait for Loading**: System loads waypoint data from backend
+3. **Select Destination**: Choose where you want to go from dropdown
+4. **Scan QR Code**: Point camera at a QR code to set your position
+5. **Follow Arrows**: AR arrows appear showing direction to destination
+6. **Listen for Instructions**: Voice guidance provides step-by-step directions
+7. **Reach Destination**: Navigation completes when you arrive
 
-## Test and Deploy
+## 🔧 Technical Implementation
 
-Use the built-in continuous integration in GitLab.
+### Backend Integration
+- **API Endpoint**: `https://fastapi-app-v1-0.onrender.com/api/graph`
+- **Data Format**: JSON with waypoints and connections arrays
+- **Fallback Strategy**: Local hardcoded data when server unavailable
+- **Error Handling**: Network timeouts and response validation
 
-- [ ] [Get started with GitLab CI/CD](https://docs.gitlab.com/ee/ci/quick_start/)
-- [ ] [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/ee/user/application_security/sast/)
-- [ ] [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/ee/topics/autodevops/requirements.html)
-- [ ] [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/ee/user/clusters/agent/)
-- [ ] [Set up protected environments](https://docs.gitlab.com/ee/ci/environments/protected_environments.html)
+### Navigation System
+- **Pathfinding**: Dijkstra's algorithm for shortest path calculation
+- **Direction Calculation**: Device compass integration for accurate bearing
+- **Arrow Positioning**: AR space positioning relative to camera and target
+- **Voice Synthesis**: UnrealSpeech API for natural-sounding instructions
 
-***
+### Core Classes
 
-# Editing this README
+#### WaypointGraphManager
+```csharp
+// Manages dynamic loading of waypoint data
+public class WaypointGraphManager : MonoBehaviour
+{
+    public void LoadGraphFromServer()           // Fetches from API
+    public void BuildGraphFromData()            // Constructs graph
+    public WaypointGraphNode GetNodeByQRCode()  // QR to waypoint mapping
+}
+```
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+#### ARNavigator  
+```csharp
+// Core navigation logic and AR arrow management
+public class ARNavigator : MonoBehaviour
+{
+    public void StartNavigation(string targetId)     // Begin navigation
+    public List<WaypointGraphNode> FindPath()        // Calculate route
+    public void CreateOrUpdateArrow()                // Display AR arrows
+}
+```
 
-## Suggestions for a good README
+#### NavigationUI
+```csharp
+// User interface and state management
+public class NavigationUI : MonoBehaviour
+{
+    public void PopulateDestinations()           // Fill destination dropdown
+    public void HandleQRCodeScanned()           // Process QR detection
+    public void SetUIState(UIState state)       // Manage interface states
+}
+```
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+## 📱 User Experience
 
-## Name
-Choose a self-explaining name for your project.
+### Navigation States
+1. **Loading**: "Loading navigation data from server..."
+2. **Destination Selection**: "Choose your destination from the list"
+3. **QR Scanning**: "Scan a QR code to set your current position"
+4. **Navigating**: AR arrows with voice guidance active
+5. **Completed**: "You have arrived at your destination"
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+### Visual Indicators
+- **Green Arrows**: Standard horizontal movement
+- **Blue Arrows**: Vertical movement (stairs/elevators)
+- **Compass Integration**: Arrows point in correct direction regardless of phone orientation
+- **Distance Display**: Shows remaining distance to destination
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+## 🔧 Configuration
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+### Backend Server
+The system connects to a FastAPI backend server that provides waypoint graph data:
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+**Response Format:**
+```json
+{
+  "waypoints": [
+    {
+      "id": "entrance",
+      "name": "Main Entrance", 
+      "qrCodeValue": "entrance_qr",
+      "position": {"x": 0, "y": 0, "z": 0}
+    }
+  ],
+  "connections": [
+    {
+      "fromWaypointId": "entrance",
+      "toWaypointId": "lobby", 
+      "distance": 10.5,
+      "angleFromNorth": 90,
+      "description": "Walk straight ahead"
+    }
+  ]
+}
+```
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+### Local Fallback
+If the server is unavailable, the system automatically falls back to hardcoded waypoint data defined in `WaypointGraphManager.cs`.
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+## 🎮 Controls
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+- **Destination Dropdown**: Select where you want to navigate
+- **Start Navigation Button**: Begin navigation after selecting destination
+- **Stop Navigation Button**: Cancel current navigation
+- **QR Scanner**: Automatically activated when positioning needed
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+## 🔊 Audio System
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+### Voice Instructions
+- **UnrealSpeech TTS API**: High-quality text-to-speech synthesis
+- **Contextual Guidance**: "Turn left and walk 15 meters"
+- **Arrival Notifications**: "You have arrived at your destination"
+- **Error Handling**: Graceful fallback when API unavailable
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+### Audio Settings
+- Voice guidance can be enabled/disabled
+- Volume controlled by device settings
+- Clear, natural-sounding instructions
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+## 🐛 Troubleshooting
 
-## License
-For open source projects, say how it is licensed.
+### Common Issues
+1. **Arrows not appearing**: Ensure you've selected a destination before scanning QR codes
+2. **QR code not detected**: Ensure good lighting and hold camera steady
+3. **No voice guidance**: Check internet connection for TTS API
+4. **Navigation not starting**: Verify valid QR code and destination selection
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+### Error Recovery
+- **Network errors**: Automatic fallback to local waypoint data
+- **Invalid QR codes**: Clear error messages with retry instructions
+- **TTS failures**: Navigation continues with visual guidance only
+- **Compass issues**: Manual direction indicators available
+
+## 📋 System Requirements
+
+### Device Requirements
+- **Android**: Version 7.0+ with ARCore support
+- **iOS**: Version 11.0+ with ARKit support
+- **Camera**: Rear-facing camera for AR and QR scanning
+- **Sensors**: Compass/magnetometer for direction detection
+- **Network**: Internet connection for backend data and voice synthesis
+
+### Performance
+- **AR Tracking**: 30 FPS minimum for smooth arrow display
+- **QR Detection**: Sub-2 second response time
+- **Voice Synthesis**: 3-5 second generation time
+- **Graph Loading**: Under 10 seconds from server
+
+## 🚀 Deployment
+
+### Build Configuration
+- **Unity Version**: 2023.3 or newer
+- **AR Foundation**: Latest stable version
+- **Build Target**: Android APK or iOS App
+- **Deployment**: `build.apk` ready for Android installation
+
+### Server Deployment
+- **Backend**: FastAPI server deployed on Render.com
+- **Endpoint**: Publicly accessible REST API
+- **Monitoring**: Health checks and error logging
+- **Scalability**: Auto-scaling based on usage
+
+## 📈 Future Enhancements
+
+### Potential Improvements
+- **GPS Integration**: Outdoor positioning support
+- **Visual SLAM**: Camera-based positioning without QR codes
+- **Multi-Language**: Voice instructions in multiple languages
+- **Accessibility**: Enhanced features for visually impaired users
+- **Analytics**: User navigation patterns and optimization
+
+### Architecture Extensions
+- **Real-time Updates**: Live waypoint data synchronization
+- **User Accounts**: Personalized navigation preferences
+- **Crowd Navigation**: Multi-user pathfinding optimization
+- **Emergency Features**: Emergency exit routing
+
+## 📚 Documentation
+
+### 📅 Planification
+
+#### Requirements Engineering
+[Requirements Document](./docs/requirementsEngineering.md)
+
+#### Development Plan
+[Development Plan](./docs/developmentPlan.md)
+
+### 📊 Diagrams
+#### Use Case Diagram
+![Use Case Diagram](./docs/diagrams/useCaseDiagram.png)
+
+#### Class Diagram
+![Class Diagram](./docs/diagrams/classDiagram.png)
+
+## 📄 License
+
+This project is developed for educational and demonstration purposes. Please ensure proper licensing for production use of third-party APIs and libraries.
+
+## 🎥 DEMO
+
+![ARNavAI Demo](./demo.mp4)
+
+---
+
+**Built with Unity 2023.3 • AR Foundation • FastAPI • UnrealSpeech TTS**

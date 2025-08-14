@@ -16,10 +16,10 @@ public class NavigationUI : MonoBehaviour
 
     [Header("UI Elements")]
     [SerializeField]
-    private Text statusText;
+    public Text statusText;
 
     [SerializeField]
-    private Text instructionText;
+    public Text instructionText;
 
     [SerializeField]
     private Button stopNavigationButton;
@@ -377,33 +377,6 @@ public class NavigationUI : MonoBehaviour
     public void TestDropdownPopulation()
     {
         PopulateDestinations();
-    }
-
-    void ShowArrow(WaypointGraphNode from, WaypointGraphNode to)
-    {
-        Vector3 arrowPos = from.position + Vector3.up * 1.5f;
-        Vector3 direction = (to.position - from.position).normalized;
-        if (arNavigator != null)
-        {
-            var prefabField = typeof(ARNavigator).GetField(
-                "arrowPrefab",
-                System.Reflection.BindingFlags.NonPublic
-                    | System.Reflection.BindingFlags.Instance
-                    | System.Reflection.BindingFlags.Public
-            );
-            if (prefabField != null)
-            {
-                GameObject arrowPrefab = prefabField.GetValue(arNavigator) as GameObject;
-                if (arrowPrefab != null)
-                {
-                    GameObject arrow = Instantiate(
-                        arrowPrefab,
-                        arrowPos,
-                        Quaternion.LookRotation(direction)
-                    );
-                }
-            }
-        }
     }
 
     void OnDestroy()

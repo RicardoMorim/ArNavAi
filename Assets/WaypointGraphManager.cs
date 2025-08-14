@@ -65,26 +65,45 @@ public class WaypointGraphManager : MonoBehaviour
 
         Debug.Log("[WaypointGraphManager] Loading graph data from server...");
 
-        string url = $"{baseUrl}/api/graph";
+        // Fix: Don't add /api/graph twice since baseUrl already includes it
+        string url = baseUrl;
+        Debug.Log($"[WaypointGraphManager] Making request to URL: {url}");
 
         using (UnityWebRequest request = UnityWebRequest.Get(url))
         {
             request.timeout = (int)requestTimeout;
             request.SetRequestHeader("Content-Type", "application/json");
 
+            Debug.Log("[WaypointGraphManager] Sending web request...");
             yield return request.SendWebRequest();
+
+            Debug.Log($"[WaypointGraphManager] Request completed. Result: {request.result}");
+            Debug.Log($"[WaypointGraphManager] Response Code: {request.responseCode}");
+            Debug.Log($"[WaypointGraphManager] Error (if any): {request.error}");
 
             if (request.result == UnityWebRequest.Result.Success)
             {
                 try
                 {
                     string jsonResponse = request.downloadHandler.text;
-                    Debug.Log($"[WaypointGraphManager] Received response: {jsonResponse}");
+                    Debug.Log(
+                        $"[WaypointGraphManager] Received response length: {jsonResponse.Length} characters"
+                    );
+                    Debug.Log(
+                        $"[WaypointGraphManager] First 200 chars: {jsonResponse.Substring(0, Mathf.Min(200, jsonResponse.Length))}..."
+                    );
 
                     GraphResponse graphData = JsonUtility.FromJson<GraphResponse>(jsonResponse);
 
-                    if (graphData != null)
+                    if (
+                        graphData != null
+                        && graphData.waypoints != null
+                        && graphData.waypoints.Length > 0
+                    )
                     {
+                        Debug.Log(
+                            $"[WaypointGraphManager] Successfully parsed {graphData.waypoints.Length} waypoints from server"
+                        );
                         BuildGraphFromData(graphData);
                         IsLoaded = true;
                         OnGraphLoadCompleted?.Invoke();
@@ -94,8 +113,23 @@ public class WaypointGraphManager : MonoBehaviour
                     }
                     else
                     {
-                        string error = "Failed to parse server response";
+                        string error = "Failed to parse server response or no waypoints found";
                         Debug.LogError($"[WaypointGraphManager] {error}");
+                        Debug.LogError(
+                            $"[WaypointGraphManager] GraphData null: {graphData == null}"
+                        );
+                        if (graphData != null)
+                        {
+                            Debug.LogError(
+                                $"[WaypointGraphManager] Waypoints null: {graphData.waypoints == null}"
+                            );
+                            if (graphData.waypoints != null)
+                            {
+                                Debug.LogError(
+                                    $"[WaypointGraphManager] Waypoints length: {graphData.waypoints.Length}"
+                                );
+                            }
+                        }
                         LoadFallbackGraph(); // Use hardcoded data as fallback
                     }
                 }
@@ -103,6 +137,9 @@ public class WaypointGraphManager : MonoBehaviour
                 {
                     string error = $"Error parsing graph data: {ex.Message}";
                     Debug.LogError($"[WaypointGraphManager] {error}");
+                    Debug.LogError(
+                        $"[WaypointGraphManager] Exception stack trace: {ex.StackTrace}"
+                    );
                     OnGraphLoadError?.Invoke(error);
                     LoadFallbackGraph(); // Use hardcoded data as fallback
                 }
@@ -111,6 +148,9 @@ public class WaypointGraphManager : MonoBehaviour
             {
                 string error = $"Failed to load graph data: {request.error}";
                 Debug.LogError($"[WaypointGraphManager] {error}");
+                Debug.LogError(
+                    $"[WaypointGraphManager] Response text: {request.downloadHandler.text}"
+                );
                 OnGraphLoadError?.Invoke(error);
                 LoadFallbackGraph(); // Use hardcoded data as fallback
             }

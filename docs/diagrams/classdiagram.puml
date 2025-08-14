@@ -1,0 +1,117 @@
+@startuml ARNavAI_Classes
+
+class WaypointGraphManager {
+  - nodes : List<WaypointGraphNode>
+  - baseUrl : string
+  - requestTimeout : float
+  - IsLoading : bool
+  - IsLoaded : bool
+  + LoadGraphFromServer() : IEnumerator
+  + BuildGraphFromData(graphData : GraphResponse) : void
+  + GetNodeByQRCode(qrValue : string) : WaypointGraphNode
+  + GetNodeById(id : string) : WaypointGraphNode
+  + LoadFallbackGraph() : void
+}
+
+class ARNavigator {
+  - currentWaypointId : string
+  - destinationId : string
+  - isNavigating : bool
+  - activeArrow : ARArrow
+  - compassWorking : bool
+  - ttsManager : UnrealSpeechTTS
+  + StartNavigation(targetDestinationId : string) : void
+  + SetCurrentWaypoint(qrValue : string) : void
+  + StopNavigation() : void
+  + UpdateNavigationFromCurrentPosition() : void
+  + CreateOrUpdateArrow(connection : WaypointConnection) : void
+  + FindPath(startId : string, endId : string) : List<WaypointGraphNode>
+}
+
+class NavigationUI {
+  - currentState : UIState
+  - availableDestinations : List<WaypointGraphNode>
+  - destinationDropdown : Dropdown
+  - statusText : Text
+  - instructionText : Text
+  + PopulateDestinations() : void
+  + StartNavigation() : void
+  + StopNavigation() : void
+  + SetUIState(state : UIState) : void
+  + HandleQRCodeScanned(qrValue : string) : void
+}
+
+class QRScanner {
+  - isScanning : bool
+  - barcodeReader : BarcodeReader
+  - arCameraManager : ARCameraManager
+  + StartScanning() : void
+  + StopScanning() : void
+  + TryDecodeFromARCamera() : void
+  + OnQRCodeScanned : Action<string>
+}
+
+class ARArrow {
+  - arrowObject : GameObject
+  - targetDirection : Vector3
+  - isVertical : bool
+  - arrowColor : Color
+  + SetActive(active : bool) : void
+  + SetTarget(newTarget : Transform) : void
+  + SetDirection(direction : Vector3) : void
+  + SetVertical(pointingUp : bool, color : Color) : void
+}
+
+class UnrealSpeechTTS {
+  - apiKey : string
+  - voiceId : string
+  - speed : float
+  - pitch : float
+  - audioSource : AudioSource
+  + Speak(text : string) : void
+  + SynthesizeSpeech(text : string) : IEnumerator
+  + LoadAudioClip(audioUri : string) : IEnumerator
+  + OnClipReceived : Action<AudioClip>
+  + OnError : Action<string>
+}
+
+class WaypointGraphNode {
+  + id : string
+  + qrCodeValue : string
+  + position : Vector3
+  + connections : List<WaypointConnection>
+  + name : string
+  + description : string
+  + GetConnectionTo(waypointId : string) : WaypointConnection
+}
+
+class WaypointConnection {
+  + toWaypointId : string
+  + distance : float
+  + angleFromNorth : float
+  + description : string
+  + direction : Vector3
+  + IsVertical : bool
+}
+
+' Backend
+class FastAPIBackend {
+  + GET /api/graph : GraphResponse
+  + waypoints : WaypointData[]
+  + connections : ConnectionData[]
+}
+
+' Relationships
+NavigationUI --> ARNavigator : controls
+NavigationUI --> WaypointGraphManager : uses
+NavigationUI --> QRScanner : uses
+ARNavigator --> WaypointGraphManager : references
+ARNavigator --> ARArrow : creates/manages
+ARNavigator --> UnrealSpeechTTS : uses
+QRScanner --> ARNavigator : notifies position
+WaypointGraphManager --> WaypointGraphNode : contains
+WaypointGraphNode --> WaypointConnection : has
+WaypointGraphManager --> FastAPIBackend : requests data
+ARNavigator --> WaypointConnection : navigates via
+
+@enduml

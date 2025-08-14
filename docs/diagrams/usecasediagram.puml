@@ -1,0 +1,74 @@
+@startuml ARNavAI_UseCases
+!theme plain
+
+left to right direction
+skinparam packageStyle rectangle
+
+actor "Building Visitor" as User
+
+rectangle "ARNavAI System" {
+    
+    package "Core Navigation Flow" {
+        usecase "Load Navigation Graph" as UC01
+        usecase "Select Destination" as UC02
+        usecase "Scan QR Code for Position" as UC03
+        usecase "Start AR Navigation" as UC04
+        usecase "View AR Arrows" as UC05
+        usecase "Follow Path Instructions" as UC06
+        usecase "Complete Navigation" as UC07
+    }
+    
+    package "Enhanced Features" {
+        usecase "Listen to Voice Instructions" as UC08
+        usecase "Change Destination" as UC09
+        usecase "Stop Navigation" as UC10
+    }
+    
+    package "Backend Integration" {
+        usecase "Fetch Waypoint Data" as UC11
+        usecase "Use Fallback Data" as UC12
+    }
+
+}
+
+' Main Flow
+User --> UC02 : Opens app and selects destination
+UC02 --> UC01 : Triggers graph loading from backend
+UC01 --> UC11 : Requests server data
+UC11 --> UC12 : Falls back if server unavailable
+UC01 --> UC03 : After destinations loaded
+User --> UC03 : Scans QR code for current location
+UC03 --> UC04 : Triggers navigation start
+UC04 --> UC05 : Places AR arrows in camera view
+UC04 --> UC08 : Provides voice guidance
+UC05 --> UC06 : Shows direction and distance
+UC06 --> UC07 : Follow arrows to destination
+
+' Alternative Flows
+User --> UC09 : Can change destination mid-navigation
+UC09 --> UC04 : Recalculates path
+User --> UC10 : Can stop navigation anytime
+
+UC08 .> UC06 : <<extend>>
+
+note right of UC01
+Graph loads from FastAPI backend
+with local fallback if unavailable
+end note
+
+note right of UC04
+Uses compass for direction detection
+Calculates shortest path automatically
+end note
+
+note right of UC05
+AR arrows show direction and distance
+Visual indicators for stairs/elevators
+end note
+
+note right of UC08
+UnrealSpeech TTS provides
+clear navigation instructions
+end note
+
+@enduml

@@ -52,6 +52,13 @@ public class ARNavigator : MonoBehaviour
     )]
     private float rotationSmoothSpeed = 5.0f;
 
+    [Header("Text settings")]
+    [SerializeField]
+    private Text statusText;
+    
+    [SerializeField]
+    private Text instructionText;
+
     // Navigation State
     private string currentWaypointId;
     private string destinationId;
@@ -1027,6 +1034,10 @@ public class ARNavigator : MonoBehaviour
         fullInstruction = System
             .Text.RegularExpressions.Regex.Replace(fullInstruction, @"\s+", " ")
             .Trim();
+
+        instructionText.text = fullInstruction;
+
+        statusText.text = $"Navigating to {targetNode.name}";
 
         LogDebug($"[Enhanced TTS] Generated: {fullInstruction}");
         return fullInstruction;
