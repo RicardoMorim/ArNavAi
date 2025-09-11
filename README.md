@@ -251,7 +251,10 @@ This project is developed for educational and demonstration purposes. Please ens
 
 ## 🎥 DEMO
 
-![ARNavAI Demo](./demo.mp4)
+Please click the thumbnail image to watch the YouTube video:
+
+[![ARNavAI Demo](https://img.youtube.com/vi/i4BgtZPBjmY/0.jpg)](https://www.youtube.com/watch?v=i4BgtZPBjmY)
+
 
 ---
 
